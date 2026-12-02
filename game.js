@@ -3307,7 +3307,7 @@ function animate(now) {
             }
         }
 
-        // 8. Update Enemy Lasers (each hit reduces shields by exactly 5%, or is dodged if SHIFT evasion is active!)
+        // 8. Update Enemy Lasers (each hit reduces shields by exactly 3%, or is dodged if SHIFT evasion is active!)
         for (let i = enemyLasers.length - 1; i >= 0; i--) {
             const eBolt = enemyLasers[i];
             eBolt.position.addScaledVector(eBolt.userData.velocity, dt);
@@ -3327,7 +3327,7 @@ function animate(now) {
                     enemyLasers.splice(i, 1);
                     if (now - state.lastPlayerHitTime > 120) {
                         state.lastPlayerHitTime = now;
-                        state.shields = Math.max(0, state.shields - 5);
+                        state.shields = Math.max(0, state.shields - 3);
                         shieldBar.style.width = `${state.shields}%`;
                         shieldText.textContent = `${Math.round(state.shields)}%`;
                         triggerFlash('#ff1744', 0.35);
