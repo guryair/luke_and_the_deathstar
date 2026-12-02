@@ -914,7 +914,7 @@ const ENEMY_TIERS = {
     1: {
         tier: 1,
         name: 'סייר TIE (דרגה 1)',
-        hp: 15,
+        hp: 10,
         score: 150,
         chaseSpeed: 6.5,
         fireInterval: 0.5,
@@ -925,7 +925,7 @@ const ENEMY_TIERS = {
     2: {
         tier: 2,
         name: 'מיירט TIE מהיר (דרגה 2)',
-        hp: 16,
+        hp: 11,
         score: 300,
         chaseSpeed: 10.8,
         fireInterval: 0.5,
@@ -936,7 +936,7 @@ const ENEMY_TIERS = {
     3: {
         tier: 3,
         name: 'מפציץ TIE משוריין (דרגה 3)',
-        hp: 18,
+        hp: 13,
         score: 500,
         chaseSpeed: 5.8,
         fireInterval: 0.5,
@@ -947,7 +947,7 @@ const ENEMY_TIERS = {
     4: {
         tier: 4,
         name: "דארת' ויידר עלית (דרגה 4)",
-        hp: 20,
+        hp: 15,
         score: 1000,
         chaseSpeed: 9.6,
         fireInterval: 0.5,
@@ -1215,7 +1215,7 @@ function spawnEnemy(customOpts = null) {
         // Spawn Darth Vader Elite Boss in the second half of the trench!
         tier = 4;
         state.vaderSpawned = true;
-        r2Message.textContent = "⚠️ R2-D2: זהירות! דארת' ויידר (דרגה 4 - 20 חיים) רודף אחרינו!";
+        r2Message.textContent = "⚠️ R2-D2: זהירות! דארת' ויידר (דרגה 4 - 15 חיים) רודף אחרינו!";
         audio.playR2Beep();
     } else if (progressRatio < 0.25) {
         tier = roll < 0.75 ? 1 : 2;
