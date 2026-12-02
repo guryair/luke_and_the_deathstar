@@ -354,6 +354,11 @@ const state = {
         KeyS: false,
         Space: false,
         Enter: false
+    },
+    joystick: {
+        active: false,
+        x: 0,
+        y: 0
     }
 };
 
@@ -2168,6 +2173,13 @@ function startGame() {
     state.speed = 550;
     state.shipX = 0;
     state.shipY = 0;
+    state.joystick.active = false;
+    state.joystick.x = 0;
+    state.joystick.y = 0;
+    const knobEl = document.getElementById('joystick-knob');
+    if (knobEl) knobEl.style.transform = 'translate3d(0px, 0px, 0)';
+    const joystickEl = document.getElementById('mobile-joystick');
+    if (joystickEl) joystickEl.classList.remove('dragging');
     state.lastFireTime = 0;
     state.shotTimestamps = [];
     setFiringDirection('UP');
@@ -2322,80 +2334,117 @@ if (toggleDeviceModeBtn) {
     });
 }
 
-// --- Mobile Touch Listeners (D-Pad, Action Wheel, Execute Button, Fire Button, Speed) ---
+// --- Mobile Touch Listeners (Draggable Joystick, Action Wheel, Execute Button, Fire Button, Speed) ---
 function setupMobileTouchControls() {
-    const dirToKeyMap = {
-        UP: 'ArrowUp',
-        DOWN: 'ArrowDown',
-        LEFT: 'ArrowLeft',
-        RIGHT: 'ArrowRight'
-    };
+    const joystickEl = document.getElementById('mobile-joystick');
+    const knobEl = document.getElementById('joystick-knob');
 
-    const clearAllMobileDirs = () => {
-        state.keys.ArrowUp = false;
-        state.keys.ArrowDown = false;
-        state.keys.ArrowLeft = false;
-        state.keys.ArrowRight = false;
-        document.querySelectorAll('.mob-dpad-btn').forEach(b => b.classList.remove('active'));
-    };
+    if (joystickEl && knobEl) {
+        let activeTouchId = null;
+        let mouseDragging = false;
 
-    const activateMobileDir = (dir) => {
-        if (!dirToKeyMap[dir]) return;
-        clearAllMobileDirs();
-        state.keys[dirToKeyMap[dir]] = true;
-        setFiringDirection(dir);
-        const activeBtn = document.querySelector(`.mob-dpad-btn[data-dir="${dir}"]`);
-        if (activeBtn) activeBtn.classList.add('active');
-    };
+        const highlightJoyDir = (dir) => {
+            joystickEl.querySelectorAll('.joy-dir').forEach(el => {
+                el.classList.toggle('active', el.getAttribute('data-dir') === dir);
+            });
+        };
 
-    const mobileDpad = document.getElementById('mobile-dpad');
-    if (mobileDpad) {
-        const handleDpadPoint = (clientX, clientY) => {
-            const rect = mobileDpad.getBoundingClientRect();
+        const resetJoystick = () => {
+            activeTouchId = null;
+            mouseDragging = false;
+            state.joystick.active = false;
+            state.joystick.x = 0;
+            state.joystick.y = 0;
+            joystickEl.classList.remove('dragging');
+            knobEl.style.transform = 'translate3d(0px, 0px, 0)';
+            highlightJoyDir(null);
+        };
+
+        const updateJoystickFromPoint = (clientX, clientY) => {
+            const rect = joystickEl.getBoundingClientRect();
             const cx = rect.left + rect.width / 2;
             const cy = rect.top + rect.height / 2;
-            const dx = clientX - cx;
-            const dy = clientY - cy;
-            if (Math.hypot(dx, dy) < 10) return;
-            if (Math.abs(dx) > Math.abs(dy)) {
-                activateMobileDir(dx > 0 ? 'RIGHT' : 'LEFT');
+            const maxRadius = rect.width * 0.34;
+
+            let dx = clientX - cx;
+            let dy = clientY - cy;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist > maxRadius && dist > 0) {
+                dx = (dx / dist) * maxRadius;
+                dy = (dy / dist) * maxRadius;
+            }
+
+            knobEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+
+            const normX = maxRadius > 0 ? dx / maxRadius : 0;
+            const normY = maxRadius > 0 ? -dy / maxRadius : 0; // Up on screen = +Y in 3D
+
+            // Small deadzone to avoid unintended drift
+            const deadzone = 0.12;
+            const mag = Math.hypot(normX, normY);
+            if (mag < deadzone) {
+                state.joystick.x = 0;
+                state.joystick.y = 0;
+                highlightJoyDir(null);
             } else {
-                activateMobileDir(dy > 0 ? 'DOWN' : 'UP');
+                state.joystick.x = normX;
+                state.joystick.y = normY;
+                const dir = Math.abs(normX) > Math.abs(normY)
+                    ? (normX > 0 ? 'RIGHT' : 'LEFT')
+                    : (normY > 0 ? 'UP' : 'DOWN');
+                setFiringDirection(dir);
+                highlightJoyDir(dir);
             }
         };
 
-        let dpadMouseDown = false;
-        mobileDpad.addEventListener('touchstart', (e) => {
+        joystickEl.addEventListener('touchstart', (e) => {
             e.preventDefault();
-            const t = e.targetTouches[0];
-            if (t) handleDpadPoint(t.clientX, t.clientY);
+            if (activeTouchId !== null) return;
+            const t = e.changedTouches[0];
+            if (!t) return;
+            activeTouchId = t.identifier;
+            state.joystick.active = true;
+            joystickEl.classList.add('dragging');
+            updateJoystickFromPoint(t.clientX, t.clientY);
         }, { passive: false });
 
-        mobileDpad.addEventListener('touchmove', (e) => {
-            e.preventDefault();
-            const t = e.targetTouches[0];
-            if (t) handleDpadPoint(t.clientX, t.clientY);
+        window.addEventListener('touchmove', (e) => {
+            if (activeTouchId === null) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const t = e.changedTouches[i];
+                if (t.identifier === activeTouchId) {
+                    e.preventDefault();
+                    updateJoystickFromPoint(t.clientX, t.clientY);
+                    break;
+                }
+            }
         }, { passive: false });
 
-        mobileDpad.addEventListener('touchend', (e) => {
+        const handleTouchRelease = (e) => {
+            if (activeTouchId === null) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === activeTouchId) {
+                    resetJoystick();
+                    break;
+                }
+            }
+        };
+        window.addEventListener('touchend', handleTouchRelease);
+        window.addEventListener('touchcancel', handleTouchRelease);
+
+        joystickEl.addEventListener('mousedown', (e) => {
             e.preventDefault();
-            clearAllMobileDirs();
-        }, { passive: false });
-
-        mobileDpad.addEventListener('touchcancel', () => clearAllMobileDirs());
-
-        mobileDpad.addEventListener('mousedown', (e) => {
-            dpadMouseDown = true;
-            handleDpadPoint(e.clientX, e.clientY);
+            mouseDragging = true;
+            state.joystick.active = true;
+            joystickEl.classList.add('dragging');
+            updateJoystickFromPoint(e.clientX, e.clientY);
         });
         window.addEventListener('mousemove', (e) => {
-            if (dpadMouseDown) handleDpadPoint(e.clientX, e.clientY);
+            if (mouseDragging) updateJoystickFromPoint(e.clientX, e.clientY);
         });
         window.addEventListener('mouseup', () => {
-            if (dpadMouseDown) {
-                dpadMouseDown = false;
-                clearAllMobileDirs();
-            }
+            if (mouseDragging) resetJoystick();
         });
     }
 
@@ -2628,27 +2677,29 @@ function animate(now) {
         camera.fov = (isPortrait ? 74 : 62) + speedRatio * 14;
         camera.updateProjectionMatrix();
 
-        // 2. 4-Direction Movement (Arrow Keys)
+        // 2. 4-Direction & Analog Joystick Movement (Arrow Keys + Mobile Joystick)
         const moveSpeed = 17.5;
-        let tiltX = 0;
-        let tiltZ = 0;
+        let moveX = 0;
+        let moveY = 0;
 
-        if (state.keys.ArrowUp) {
-            state.shipY = Math.min(11.5, state.shipY + moveSpeed * dt);
-            tiltX = 0.08;
+        if (state.keys.ArrowUp) moveY += 1;
+        if (state.keys.ArrowDown) moveY -= 1;
+        if (state.keys.ArrowLeft) moveX -= 1;
+        if (state.keys.ArrowRight) moveX += 1;
+
+        if (state.joystick.active) {
+            moveX += state.joystick.x;
+            moveY += state.joystick.y;
         }
-        if (state.keys.ArrowDown) {
-            state.shipY = Math.max(-5.6, state.shipY - moveSpeed * dt);
-            tiltX = -0.08;
-        }
-        if (state.keys.ArrowLeft) {
-            state.shipX = Math.max(-15.5, state.shipX - moveSpeed * dt);
-            tiltZ = 0.14;
-        }
-        if (state.keys.ArrowRight) {
-            state.shipX = Math.min(15.5, state.shipX + moveSpeed * dt);
-            tiltZ = -0.14;
-        }
+
+        moveX = THREE.MathUtils.clamp(moveX, -1, 1);
+        moveY = THREE.MathUtils.clamp(moveY, -1, 1);
+
+        state.shipX = THREE.MathUtils.clamp(state.shipX + moveX * moveSpeed * dt, -15.5, 15.5);
+        state.shipY = THREE.MathUtils.clamp(state.shipY + moveY * moveSpeed * dt, -5.6, 11.5);
+
+        const tiltX = moveY * 0.08;
+        const tiltZ = -moveX * 0.14;
 
         camera.position.x += (state.shipX - camera.position.x) * 10 * dt;
         camera.position.y += (state.shipY - camera.position.y) * 10 * dt;

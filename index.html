@@ -165,12 +165,13 @@
                     <span id="mob-speed-readout" class="mob-speed-readout">550 קמ"ש</span>
                     <button id="mob-speed-down" class="mob-throttle-btn" type="button">🛑 האט</button>
                 </div>
-                <div id="mobile-dpad" class="mobile-dpad">
-                    <button id="mob-dir-up" class="mob-dpad-btn up active" data-dir="UP" type="button">▲<span>למעלה</span></button>
-                    <button id="mob-dir-left" class="mob-dpad-btn left" data-dir="LEFT" type="button">◄<span>שמאלה</span></button>
-                    <div class="mob-dpad-center">🎯</div>
-                    <button id="mob-dir-right" class="mob-dpad-btn right" data-dir="RIGHT" type="button">►<span>ימינה</span></button>
-                    <button id="mob-dir-down" class="mob-dpad-btn down" data-dir="DOWN" type="button">▼<span>למטה</span></button>
+                <div id="mobile-joystick" class="mobile-joystick" aria-label="ג'ויסטיק תנועה וכיוון">
+                    <span class="joy-dir joy-up" data-dir="UP">▲</span>
+                    <span class="joy-dir joy-down" data-dir="DOWN">▼</span>
+                    <span class="joy-dir joy-left" data-dir="LEFT">◄</span>
+                    <span class="joy-dir joy-right" data-dir="RIGHT">►</span>
+                    <div class="joy-ring"></div>
+                    <div id="joystick-knob" class="joystick-knob"></div>
                 </div>
             </div>
 
@@ -263,11 +264,11 @@
                 <div id="mobile-controls-guide" class="controls-guide mobile-guide-only">
                     <div class="control-item">
                         <div class="keys-row">
-                            <span class="k">🕹️ חצי מגע</span>
+                            <span class="k">🕹️ ג'ויסטיק</span>
                         </div>
                         <div class="control-text">
-                            <strong>תנועה וכיוון ירי ב-4 כיוונים + התחמקות מקירות</strong>
-                            <span>החלק או לחץ על חצי המגע (למעלה, למטה, שמאלה, ימינה) כדי לטוס ולכוון. פגיעה בקיר מחסום פוסלת מיד!</span>
+                            <strong>תנועה וכיוון ירי חלקים + התחמקות מקירות</strong>
+                            <span>גרור את הג'ויסטיק לכל כיוון כדי להטיס את ה-X-Wing ולכוון ירי. פגיעה בקיר מחסום פוסלת מיד!</span>
                         </div>
                     </div>
                     <div class="control-item">
