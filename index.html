@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>לוק סקייווקר: המתקפה על כוכב המוות</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <!-- 3D Canvas Container -->
+    <div id="game-container"></div>
+
+    <!-- Cockpit Frame & HUD Overlay -->
+    <div id="cockpit-overlay">
+        <!-- Cockpit Structural Bars (SVG) -->
+        <svg class="cockpit-svg" viewBox="0 0 1920 1080" preserveAspectRatio="none">
+            <!-- Outer canopy frame -->
+            <path d="M0,0 L1920,0 L1920,1080 L0,1080 Z M120,60 L380,820 L1540,820 L1800,60 Z" fill="rgba(12, 15, 22, 0.82)" fill-rule="evenodd"/>
+            <!-- Canopy struts -->
+            <line x1="120" y1="60" x2="380" y2="820" stroke="#2c3545" stroke-width="18"/>
+            <line x1="1800" y1="60" x2="1540" y2="820" stroke="#2c3545" stroke-width="18"/>
+            <line x1="380" y1="820" x2="1540" y2="820" stroke="#252d3a" stroke-width="22"/>
+            <line x1="380" y1="820" x2="180" y2="1080" stroke="#252d3a" stroke-width="26"/>
+            <line x1="1540" y1="820" x2="1740" y2="1080" stroke="#252d3a" stroke-width="26"/>
+            <!-- Inner highlight lines -->
+            <line x1="125" y1="60" x2="385" y2="820" stroke="#4f627d" stroke-width="3"/>
+            <line x1="1795" y1="60" x2="1535" y2="820" stroke="#4f627d" stroke-width="3"/>
+        </svg>
+
+        <!-- Top HUD Bar: Mission Progress & Exhaust Port Distance -->
+        <div id="top-hud">
+            <div class="hud-box pilot-info">
+                <div class="hud-label">טייס: <span class="gold">לוק סקייווקר (Red 5)</span></div>
+                <div class="hud-sub">מגיני חללית (X-Wing)</div>
+                <div class="bar-container shield-bar-bg">
+                    <div id="shield-bar" class="bar-fill shield-fill" style="width: 100%;"></div>
+                </div>
+                <div class="shield-row">
+                    <span id="shield-text" class="bar-value">100%</span>
+                    <span class="evade-readout">SHIFT: <strong id="evade-status-val" class="gold">⚡ 2</strong> | 2ש' רווח: <strong id="omni-status-val" class="cyan-glow">💥 2</strong></span>
+                </div>
+            </div>
+
+            <div class="hud-box deathstar-status">
+                <div class="hud-title">מטרה: <span class="red-glow">פתח הפליטה של כוכב המוות</span></div>
+                <div class="bar-container ds-bar-bg">
+                    <div id="port-progress-bar" class="bar-fill ds-fill" style="width: 0%;"></div>
+                </div>
+                <div class="ds-metrics">
+                    <span>מרחק: <strong id="distance-val">5,500 מ'</strong></span>
+                    <span>טילים: <strong id="missile-count-val" class="cyan-glow">🚀 3</strong></span>
+                    <span>X-Wing (ALT): <strong id="wingmen-count-val" class="gold">✈️ 2</strong></span>
+                    <span>פלקון: <strong id="falcon-count-val" class="blue-glow">🛸 1</strong></span>
+                    <span>פצצה: <strong id="bomb-count-val" class="gold">💣 1</strong></span>
+                    <span>כוונת: <strong id="port-lock-val" class="amber-text">בגישה...</strong></span>
+                </div>
+            </div>
+
+            <div class="hud-box score-info">
+                <div class="hud-label">ניקוד קרב</div>
+                <div id="score-display" class="score-num">0000</div>
+                <div id="r2-message" class="r2-status">🤖 R2-D2: מערכות מוכנות</div>
+            </div>
+        </div>
+
+        <!-- Center 4-Direction Targeting Reticle -->
+        <div id="reticle-container">
+            <div id="reticle-center">
+                <!-- 4 Direction Indicators -->
+                <div id="dir-up" class="dir-arrow dir-up active">
+                    <span class="arrow-icon">▲</span>
+                    <span class="dir-name">למעלה</span>
+                </div>
+                <div id="dir-down" class="dir-arrow dir-down">
+                    <span class="arrow-icon">▼</span>
+                    <span class="dir-name">למטה</span>
+                </div>
+                <div id="dir-left" class="dir-arrow dir-left">
+                    <span class="arrow-icon">◄</span>
+                    <span class="dir-name">שמאלה</span>
+                </div>
+                <div id="dir-right" class="dir-arrow dir-right">
+                    <span class="arrow-icon">►</span>
+                    <span class="dir-name">ימינה</span>
+                </div>
+
+                <!-- Dynamic Crosshair Box -->
+                <div id="crosshair-box">
+                    <div class="corner tl"></div>
+                    <div class="corner tr"></div>
+                    <div class="corner bl"></div>
+                    <div class="corner br"></div>
+                    <div class="center-dot"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Force / Exhaust Port Lock Banner -->
+        <div id="force-banner" class="hidden">🎯 "השתמש בכוח, לוק!" — פתח הפליטה מתחתיך! לחץ <kbd>ENTER</kbd> להטלת הפצצה! 🎯</div>
+
+        <!-- Bottom Cockpit Dashboard -->
+        <div id="bottom-dashboard">
+            <!-- Speed / Throttle Control (W / S) -->
+            <div class="dash-panel throttle-panel">
+                <div class="panel-title">מהירות חללית (W / S)</div>
+                <div class="throttle-wrapper">
+                    <div class="throttle-gauge">
+                        <div id="speed-bar" class="speed-fill" style="height: 55%;"></div>
+                    </div>
+                    <div class="throttle-info">
+                        <div id="speed-value" class="speed-num">550</div>
+                        <div class="speed-unit">קמ"ש חלל</div>
+                        <div class="key-hints">
+                            <span class="key-badge">W</span> האצה
+                            <span class="key-badge">S</span> האטה
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Classic Star Wars Targeting Computer -->
+            <div class="dash-panel targeting-computer">
+                <div class="panel-title">מחשב ירי והטלת פצצה לפתח הפליטה</div>
+                <div class="computer-screen" id="computer-screen">
+                    <div class="grid-lines"></div>
+                    <div class="current-dir-readout">
+                        כיוון ירי: <span id="active-dir-label" class="amber-text">למעלה ▲</span>
+                    </div>
+                    <div class="fire-hint">
+                        <span class="key-badge space-badge">SPACE</span> לייזר / 2ש' היקפי (2) |
+                        <span id="shift-badge" class="key-badge shift-badge">SHIFT</span> סילון (2) |
+                        <span id="alt-badge" class="key-badge alt-badge">ALT</span> 2X-Wing (2) |
+                        <span class="key-badge ctrl-badge">CTRL</span> אטום (3) |
+                        <span class="key-badge tab-badge">TAB</span> פלקון (1) |
+                        <span id="enter-badge" class="key-badge enter-badge">ENTER</span> פצצה
+                    </div>
+                </div>
+            </div>
+
+            <!-- Direction Pad Visualizer (Arrow Keys) -->
+            <div class="dash-panel controls-panel">
+                <div class="panel-title">כיוון טיסה וירי (חצים)</div>
+                <div class="dpad-grid">
+                    <div></div>
+                    <div id="key-up" class="dpad-key active">⬆️<small>למעלה</small></div>
+                    <div></div>
+                    <div id="key-left" class="dpad-key">⬅️<small>שמאלה</small></div>
+                    <div class="dpad-center">🎯</div>
+                    <div id="key-right" class="dpad-key">➡️<small>ימינה</small></div>
+                    <div></div>
+                    <div id="key-down" class="dpad-key">⬇️<small>למטה</small></div>
+                    <div></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile Touch Controls Overlay (Automatically enabled on phones/tablets) -->
+        <div id="mobile-controls-overlay">
+            <!-- Left/Right Cluster 1: 4-Direction Touch D-Pad + Speed Throttle (W / S) -->
+            <div class="mobile-cluster move-cluster">
+                <div class="mobile-throttle-bar">
+                    <button id="mob-speed-up" class="mob-throttle-btn" type="button">🚀 האץ</button>
+                    <span id="mob-speed-readout" class="mob-speed-readout">550 קמ"ש</span>
+                    <button id="mob-speed-down" class="mob-throttle-btn" type="button">🛑 האט</button>
+                </div>
+                <div id="mobile-dpad" class="mobile-dpad">
+                    <button id="mob-dir-up" class="mob-dpad-btn up active" data-dir="UP" type="button">▲<span>למעלה</span></button>
+                    <button id="mob-dir-left" class="mob-dpad-btn left" data-dir="LEFT" type="button">◄<span>שמאלה</span></button>
+                    <div class="mob-dpad-center">🎯</div>
+                    <button id="mob-dir-right" class="mob-dpad-btn right" data-dir="RIGHT" type="button">►<span>ימינה</span></button>
+                    <button id="mob-dir-down" class="mob-dpad-btn down" data-dir="DOWN" type="button">▼<span>למטה</span></button>
+                </div>
+            </div>
+
+            <!-- Left/Right Cluster 2: Radial Action Wheel + Execute Action Button + Primary Laser Fire Button -->
+            <div class="mobile-cluster combat-cluster">
+                <!-- Radial Action Wheel (גלגל בחירת פעולות) -->
+                <div class="action-wheel-wrapper">
+                    <div class="wheel-header">גלגל פעולות (בחר פעולה):</div>
+                    <div id="mobile-action-wheel" class="action-wheel">
+                        <button class="wheel-slice pos-0 active" data-action="MISSILE" type="button">
+                            <span class="w-icon">☢️</span>
+                            <span class="w-name">אטום</span>
+                            <small id="w-count-MISSILE" class="w-count">3</small>
+                        </button>
+                        <button class="wheel-slice pos-1" data-action="EVADE" type="button">
+                            <span class="w-icon">⚡</span>
+                            <span class="w-name">סילון</span>
+                            <small id="w-count-EVADE" class="w-count">2</small>
+                        </button>
+                        <button class="wheel-slice pos-2" data-action="WINGMEN" type="button">
+                            <span class="w-icon">✈️</span>
+                            <span class="w-name">2X-Wing</span>
+                            <small id="w-count-WINGMEN" class="w-count">2</small>
+                        </button>
+                        <button class="wheel-slice pos-3" data-action="FALCON" type="button">
+                            <span class="w-icon">🛸</span>
+                            <span class="w-name">פלקון</span>
+                            <small id="w-count-FALCON" class="w-count">1</small>
+                        </button>
+                        <button class="wheel-slice pos-4" data-action="OMNI" type="button">
+                            <span class="w-icon">💥</span>
+                            <span class="w-name">היקפי</span>
+                            <small id="w-count-OMNI" class="w-count">2</small>
+                        </button>
+                        <button id="wheel-bomb-slice" class="wheel-slice pos-5" data-action="BOMB" type="button">
+                            <span class="w-icon">💣</span>
+                            <span class="w-name">פצצה</span>
+                            <small id="w-count-BOMB" class="w-count">1</small>
+                        </button>
+
+                        <!-- Center Hub of the Wheel: Shows Selected Action -->
+                        <div class="wheel-center-hub">
+                            <div id="wheel-selected-icon" class="hub-icon">☢️</div>
+                            <div id="wheel-selected-label" class="hub-label">טיל אטום</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action Execution Button + Primary Laser Fire Button -->
+                <div class="mobile-action-buttons">
+                    <button id="mobile-exec-btn" class="mob-exec-btn" type="button">
+                        <span class="exec-title">⚡ הפעל פעולה</span>
+                        <span id="mob-exec-sub" class="exec-sub">☢️ טיל אטום (3)</span>
+                    </button>
+                    <button id="mobile-fire-btn" class="mob-fire-btn" type="button">
+                        <span class="fire-icon">🟢</span>
+                        <span class="fire-title">ירי לייזר</span>
+                        <small id="mob-fire-sub">לחיצה (עד 3/ש')</small>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Damage / Laser Flash Overlay -->
+    <div id="flash-overlay"></div>
+
+    <!-- Start / Briefing Screen -->
+    <div id="start-screen" class="modal-screen">
+        <div class="modal-card">
+            <div class="starwars-subtitle">פרק IV - תקווה חדשה</div>
+            <h1 class="main-title">לוק סקייווקר<br><span>המתקפה על כוכב המוות</span></h1>
+            <div class="device-mode-bar">
+                <span id="device-mode-status">💻 מצב מחשב (מקלדת)</span>
+                <button id="toggle-device-mode-btn" class="mode-switch-btn" type="button">החלף למצב טלפון 📱</button>
+            </div>
+            <p class="mission-desc">
+                אתה לוק סקייווקר בתא הטייס של חללית ה-<strong>X-Wing</strong> שלך בתעלת כוכב המוות.
+                חלליות ה-TIE של האימפריה רודפות אחריך ויורות עליך! השמד אותן ב-4 כיוונים, התקרב אל <strong>פתח הפליטה התרמי</strong> בקצה התעלה, והטל את הפצצה פנימה כדי לפוצץ את כוכב המוות!
+            </p>
+
+            <!-- Collapsible Tab for How-To-Play Instructions (Hidden by default!) -->
+            <button id="how-to-play-tab" class="how-to-play-tab" type="button">
+                <span>📖 איך משחקים? (לחץ לפתיחת הוראות ומקשים)</span>
+                <span id="how-to-play-arrow" class="tab-arrow">▼</span>
+            </button>
+
+            <div id="how-to-play-drawer" class="how-to-play-drawer collapsed">
+                <!-- Mobile Controls Guide (Shown automatically on phones/tablets) -->
+                <div id="mobile-controls-guide" class="controls-guide mobile-guide-only">
+                    <div class="control-item">
+                        <div class="keys-row">
+                            <span class="k">🕹️ חצי מגע</span>
+                        </div>
+                        <div class="control-text">
+                            <strong>תנועה וכיוון ירי ב-4 כיוונים + התחמקות מקירות</strong>
+                            <span>החלק או לחץ על חצי המגע (למעלה, למטה, שמאלה, ימינה) כדי לטוס ולכוון. פגיעה בקיר מחסום פוסלת מיד!</span>
+                        </div>
+                    </div>
+                    <div class="control-item">
+                        <div class="keys-row">
+                            <span class="k enter-k">🟢 ירי לייזר</span>
+                        </div>
+                        <div class="control-text">
+                            <strong>כפתור ירי לייזר ירוק (עד 3 יריות בשנייה)</strong>
+                            <span>לחיצה משגרת 4 קרני לייזר לכיוון הנבחר (החזקה של 2 שניות או בחירה בגלגל משגרת מטח לייזר היקפי לכל כיוון!)</span>
+                        </div>
+                    </div>
+                    <div class="control-item">
+                        <div class="keys-row">
+                            <span class="k shift-k">🎡 גלגל פעולות</span>
+                            <span class="k alt-k">⚡ הפעל פעולה</span>
+                        </div>
+                        <div class="control-text">
+                            <strong>גלגל בחירת פעולות + כפתור ביצוע הפעולה!</strong>
+                            <span>בחר בגלגל: ☢️ טיל אטום (3), ⚡ סילון כחול ל-3ש' (2), ✈️ 2 אקס-וינגים ל-10ש' (2), 🛸 מילניום פלקון (1), 💥 לייזר היקפי (2), או 💣 פצצה לפתח הפליטה (1) — ולחץ על <strong>"הפעל פעולה"</strong>!</span>
+                        </div>
+                    </div>
+                    <div class="control-item">
+                        <div class="keys-row">
+                            <span class="k">🚀 האץ</span>
+                            <span class="k">🛑 האט</span>
+                        </div>
+                        <div class="control-text">
+                            <strong>שליטה במהירות החללית</strong>
+                            <span>האץ או האט את מהירות הטיסה בתעלה לקראת נעילת פתח הפליטה</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Desktop Controls Guide (Shown automatically on PC) -->
+                <div id="desktop-controls-guide" class="controls-guide desktop-guide-only">
+                    <div class="control-item">
+                        <div class="keys-row">
+                            <span class="k">⬆️</span>
+                            <span class="k">⬇️</span>
+                            <span class="k">⬅️</span>
+                            <span class="k">➡️</span>
+                        </div>
+                        <div class="control-text">
+                            <strong>4 כיווני תנועה, ירי והתחמקות מקירות מחסום!</strong>
+                            <span>ימינה, שמאלה, למעלה, למטה — פגיעה בקיר מחסום בתעלה פוסלת אותך מיד! (הקיר לא חוסם יריות)</span>
+                        </div>
+                    </div>
+
+                    <div class="control-item">
+                        <div class="keys-row">
+                            <span class="k">W</span>
+                            <span class="k">S</span>
+                        </div>
+                        <div class="control-text">
+                            <strong>שליטה במהירות החללית</strong>
+                            <span>W להאצת מנועים | S להאטה (מומלץ להאט כשמתקרבים לפתח הפליטה!)</span>
+                        </div>
+                    </div>
+
+                    <div class="control-item">
+                        <div class="keys-row">
+                            <span class="k wide">SPACE (רווח)</span>
+                        </div>
+                        <div class="control-text">
+                            <strong>ירי לייזר ירוק (עד 3 בשנייה) | לחיצה של 2 שניות: ירי לכל כיוון! (💥 2 במשחק)</strong>
+                            <span>לחיצה בודדת יורה לכיוון הנבחר; החזקה של 2 שניות משגרת מטח לייזר אדיר לכל הכיוונים! (מוגבל לפעמיים במשחק)</span>
+                        </div>
+                    </div>
+
+                    <div class="control-item">
+                        <div class="keys-row">
+                            <span class="k shift-k">SHIFT ⇧</span>
+                        </div>
+                        <div class="control-text">
+                            <strong>סילון כחול והתחמקות מיריות אויב! (⚡ פעמיים במשחק, ל-3 שניות)</strong>
+                            <span>מפעיל סילון כחול מסביב לחללית ומתחמק מכל ירייה שיורים האויבים ב-3 השניות הקרובות!</span>
+                        </div>
+                    </div>
+
+                    <div class="control-item">
+                        <div class="keys-row">
+                            <span class="k alt-k">ALT</span>
+                        </div>
+                        <div class="control-text">
+                            <strong>תגבורת 2 חלליות X-Wing! (✈️ פעמיים במשחק, ל-10 שניות)</strong>
+                            <span>מזמן 2 אקס-וינגים שטסים לצידך במשך 10 שניות ויורים לייזרים שמורידים 2 חיים בכל פגיעה!</span>
+                        </div>
+                    </div>
+
+                    <div class="control-item">
+                        <div class="keys-row">
+                            <span class="k ctrl-k">CTRL</span>
+                        </div>
+                        <div class="control-text">
+                            <strong>שיגור טיל מתביית! (🚀 3 טילים במלאי)</strong>
+                            <span>ננעל ופוגע בוודאות באויב בתעלה ומוריד לו 2 פגיעות שריון בבת אחת!</span>
+                        </div>
+                    </div>
+
+                    <div class="control-item">
+                        <div class="keys-row">
+                            <span class="k tab-k">TAB ⇥</span>
+                        </div>
+                        <div class="control-text">
+                            <strong>קריאה למילניום פלקון! (🛸 פעם אחת בלבד במשחק)</strong>
+                            <span>האן סולו מגיח עם המילניום פלקון ומחסל בלייזר כחול מהתותח שלו כל אויב שנמצא על המסך!</span>
+                        </div>
+                    </div>
+
+                    <div class="control-item">
+                        <div class="keys-row">
+                            <span class="k enter-k">ENTER ↵</span>
+                        </div>
+                        <div class="control-text">
+                            <strong>הטלת פצצה יחידה לפתח הפליטה! (💣 פצצה אחת בלבד)</strong>
+                            <span>יש לך פצצה אחת בלבד! חכה שפתח הפליטה יינעל ואז לחץ ENTER — אם תפספס או תחלוף על פני הפתח, תיפסל!</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="enemy-tiers-box">
+                    <div class="tiers-title">👾 דרגות קושי של חלליות האויב בתעלה:</div>
+                    <div class="tiers-grid">
+                        <span class="tier-badge t1">דרגה 1: סייר TIE (פגיעה 1)</span>
+                        <span class="tier-badge t2">דרגה 2: מיירט TIE מהיר (2 פגיעות)</span>
+                        <span class="tier-badge t3">דרגה 3: מפציץ TIE משוריין (4 פגיעות)</span>
+                        <span class="tier-badge t4">דרגה 4: דארת' ויידר עלית (6 פגיעות!)</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="difficulty-selector">
+                <span>רמת קושי וגלי חלליות:</span>
+                <button class="diff-btn" data-diff="easy">קל (גל 5 חלליות ×1)</button>
+                <button class="diff-btn active" data-diff="normal">בינוני (גל 8 חלליות ×2)</button>
+                <button class="diff-btn" data-diff="hard">קשה (גל 10 חלליות ×3)</button>
+            </div>
+
+            <button id="start-btn" class="action-btn">🚀 המראה לקרב (התחל משחק)</button>
+        </div>
+    </div>
+
+    <!-- Victory / Game Over Screen -->
+    <div id="end-screen" class="modal-screen hidden">
+        <div class="modal-card">
+            <h1 id="end-title" class="main-title">ניצחון!</h1>
+            <p id="end-subtitle" class="mission-desc"></p>
+            <div id="end-stats" class="end-stats"></div>
+            <button id="restart-btn" class="action-btn">🔄 שחק שוב</button>
+        </div>
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
