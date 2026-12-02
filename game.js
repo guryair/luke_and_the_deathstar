@@ -839,12 +839,18 @@ function setFiringDirection(dirKey) {
     const cfg = DIRECTIONS[dirKey];
 
     Object.values(DIRECTIONS).forEach(d => {
-        document.getElementById(d.hudId).classList.toggle('active', d.id === dirKey);
-        document.getElementById(d.keyId).classList.toggle('active', d.id === dirKey);
+        const hudEl = document.getElementById(d.hudId);
+        if (hudEl) hudEl.classList.toggle('active', d.id === dirKey);
+        const keyEl = document.getElementById(d.keyId);
+        if (keyEl) keyEl.classList.toggle('active', d.id === dirKey);
     });
 
-    crosshairBox.style.transform = `translate(calc(-50% + ${cfg.reticleOffset.x}px), calc(-50% + ${cfg.reticleOffset.y}px))`;
-    activeDirLabel.textContent = cfg.label;
+    if (crosshairBox) {
+        crosshairBox.style.transform = `translate(calc(-50% + ${cfg.reticleOffset.x}px), calc(-50% + ${cfg.reticleOffset.y}px))`;
+    }
+    if (activeDirLabel) {
+        activeDirLabel.textContent = cfg.label;
+    }
 }
 
 // --- Build Movie-Accurate Imperial TIE Fighter & TIE Advanced x1 Models ---
@@ -1986,9 +1992,11 @@ function spawnBarrier() {
     });
 
     if (type === 'TOP' || type === 'BOTTOM') {
-        // Horizontal barrier blocking either the upper half (y > 2.2) or lower half (y < 2.2) of the taller trench
-        const beamH = 11.5;
-        const yCenter = type === 'TOP' ? 9.5 : -3.5;
+        // Horizontal barrier blocking only a quarter (1/4) of the trench height
+        const beamH = TRENCH_HEIGHT / 4; // 7.0 units (quarter of 28)
+        const yCenter = type === 'TOP'
+            ? (TRENCH_FLOOR_Y + TRENCH_HEIGHT - beamH / 2 - 1.0)
+            : (TRENCH_FLOOR_Y + 0.75 + beamH / 2);
 
         // Main armored blast wall
         const mainWall = new THREE.Mesh(new THREE.BoxGeometry(TRENCH_WIDTH - 2.4, beamH, 2.2), girderMat);
@@ -2005,9 +2013,10 @@ function spawnBarrier() {
         laserStrip.position.set(0, edgeY + (type === 'TOP' ? -0.45 : 0.45), 0);
         barrierGroup.add(laserStrip);
     } else {
-        // Vertical barrier blocking either the LEFT half (x < -0.5) or RIGHT half (x > 0.5) of the wider trench
-        const beamW = (TRENCH_WIDTH - 2.4) / 2;
-        const xCenter = type === 'LEFT' ? -(beamW / 2 + 0.3) : (beamW / 2 + 0.3);
+        // Vertical barrier blocking only a quarter (1/4) of the trench width
+        const innerHalfW = TRENCH_WIDTH / 2 - 1.2;
+        const beamW = (TRENCH_WIDTH - 2.4) / 4;
+        const xCenter = type === 'LEFT' ? -(innerHalfW - beamW / 2) : (innerHalfW - beamW / 2);
         const wallCenterY = TRENCH_FLOOR_Y + TRENCH_HEIGHT / 2;
 
         const mainWall = new THREE.Mesh(new THREE.BoxGeometry(beamW, TRENCH_HEIGHT - 1.5, 2.2), girderMat);
@@ -2856,10 +2865,10 @@ function animate(now) {
             if (!barrier.userData.hitChecked && barrier.position.z > -1.8 && barrier.position.z < 3.5) {
                 const bType = barrier.userData.type;
                 let hitBarrier = false;
-                if (bType === 'TOP' && state.shipY > 3.2) hitBarrier = true;
-                if (bType === 'BOTTOM' && state.shipY < 1.8) hitBarrier = true;
-                if (bType === 'LEFT' && state.shipX < -0.3) hitBarrier = true;
-                if (bType === 'RIGHT' && state.shipX > 0.3) hitBarrier = true;
+                if (bType === 'TOP' && state.shipY > 8.2) hitBarrier = true;
+                if (bType === 'BOTTOM' && state.shipY < -1.8) hitBarrier = true;
+                if (bType === 'LEFT' && state.shipX < -9.2) hitBarrier = true;
+                if (bType === 'RIGHT' && state.shipX > 9.2) hitBarrier = true;
 
                 if (hitBarrier) {
                     barrier.userData.hitChecked = true;
