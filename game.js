@@ -914,7 +914,7 @@ const ENEMY_TIERS = {
     1: {
         tier: 1,
         name: 'סייר TIE (דרגה 1)',
-        hp: 1,
+        hp: 15,
         score: 150,
         chaseSpeed: 6.5,
         fireInterval: 1.25,
@@ -925,7 +925,7 @@ const ENEMY_TIERS = {
     2: {
         tier: 2,
         name: 'מיירט TIE מהיר (דרגה 2)',
-        hp: 2,
+        hp: 16,
         score: 300,
         chaseSpeed: 10.8,
         fireInterval: 0.88,
@@ -936,7 +936,7 @@ const ENEMY_TIERS = {
     3: {
         tier: 3,
         name: 'מפציץ TIE משוריין (דרגה 3)',
-        hp: 4,
+        hp: 18,
         score: 500,
         chaseSpeed: 5.8,
         fireInterval: 1.0,
@@ -947,7 +947,7 @@ const ENEMY_TIERS = {
     4: {
         tier: 4,
         name: "דארת' ויידר עלית (דרגה 4)",
-        hp: 6,
+        hp: 20,
         score: 1000,
         chaseSpeed: 9.6,
         fireInterval: 0.65,
@@ -1138,6 +1138,67 @@ function createMovieTIEFighter(tier = 1) {
     return tieGroup;
 }
 
+// --- Helper: Floating 3D HP Counter Label Above Every Enemy Ship (e.g. "15/15") ---
+function drawEnemyHpCanvas(canvas, hp, maxHp, bracketColorHex) {
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const colorStr = '#' + bracketColorHex.toString(16).padStart(6, '0');
+    ctx.fillStyle = 'rgba(10, 16, 28, 0.85)';
+    ctx.strokeStyle = colorStr;
+    ctx.lineWidth = 4;
+
+    const r = 14;
+    ctx.beginPath();
+    ctx.moveTo(r + 4, 4);
+    ctx.lineTo(w - r - 4, 4);
+    ctx.quadraticCurveTo(w - 4, 4, w - 4, r + 4);
+    ctx.lineTo(w - 4, h - r - 4);
+    ctx.quadraticCurveTo(w - 4, h - 4, w - r - 4, h - 4);
+    ctx.lineTo(r + 4, h - 4);
+    ctx.quadraticCurveTo(4, h - 4, 4, h - r - 4);
+    ctx.lineTo(4, r + 4);
+    ctx.quadraticCurveTo(4, 4, r + 4, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 34px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${Math.max(0, hp)}/${maxHp}`, w / 2, h / 2 + 2);
+}
+
+function createEnemyHpLabelSprite(hp, maxHp, bracketColorHex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 220;
+    canvas.height = 60;
+    drawEnemyHpCanvas(canvas, hp, maxHp, bracketColorHex);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.needsUpdate = true;
+    const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(4.2, 1.15, 1);
+    sprite.position.set(0, 5.15, 0);
+    return { sprite, canvas, texture };
+}
+
+function updateEnemyHpDisplay(u) {
+    if (u.hpBarFill && u.maxHp > 1) {
+        const hpRatio = Math.max(0, u.hp / u.maxHp);
+        u.hpBarFill.scale.x = hpRatio;
+        u.hpBarFill.position.x = -1.8 * (1 - hpRatio);
+    }
+    if (u.hpLabelCanvas && u.hpLabelTexture) {
+        drawEnemyHpCanvas(u.hpLabelCanvas, u.hp, u.maxHp, u.bracketColor);
+        u.hpLabelTexture.needsUpdate = true;
+    }
+}
+
 // --- Spawn Chasing & Shooting TIE Fighters with Progressive Difficulty Tiers ---
 function spawnEnemy(customOpts = null) {
     const dirKeys = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
@@ -1154,7 +1215,7 @@ function spawnEnemy(customOpts = null) {
         // Spawn Darth Vader Elite Boss in the second half of the trench!
         tier = 4;
         state.vaderSpawned = true;
-        r2Message.textContent = "⚠️ R2-D2: זהירות! דארת' ויידר (דרגה 4 - 6 פגיעות) רודף אחרינו!";
+        r2Message.textContent = "⚠️ R2-D2: זהירות! דארת' ויידר (דרגה 4 - 20 חיים) רודף אחרינו!";
         audio.playR2Beep();
     } else if (progressRatio < 0.25) {
         tier = roll < 0.75 ? 1 : 2;
@@ -1187,21 +1248,22 @@ function spawnEnemy(customOpts = null) {
     const ring = new THREE.Mesh(ringGeo, ringMat);
     enemyGroup.add(ring);
 
-    // 3D Health Bar above the enemy (visible for multi-HP enemies)
+    // 3D Health Bar + Numeric HP Counter ("hp/maxHp") above every enemy ship
     let hpBarFill = null;
-    if (tierCfg.hp > 1) {
-        const bgGeo = new THREE.PlaneGeometry(3.8, 0.38);
-        const bgMat = new THREE.MeshBasicMaterial({ color: 0x111827, side: THREE.DoubleSide });
-        const bgMesh = new THREE.Mesh(bgGeo, bgMat);
-        bgMesh.position.set(0, 4.1, 0);
-        enemyGroup.add(bgMesh);
+    const bgGeo = new THREE.PlaneGeometry(3.8, 0.38);
+    const bgMat = new THREE.MeshBasicMaterial({ color: 0x111827, side: THREE.DoubleSide });
+    const bgMesh = new THREE.Mesh(bgGeo, bgMat);
+    bgMesh.position.set(0, 4.1, 0);
+    enemyGroup.add(bgMesh);
 
-        const fillGeo = new THREE.PlaneGeometry(3.6, 0.26);
-        const fillMat = new THREE.MeshBasicMaterial({ color: tierCfg.bracketColor, side: THREE.DoubleSide });
-        hpBarFill = new THREE.Mesh(fillGeo, fillMat);
-        hpBarFill.position.set(0, 4.1, 0.05);
-        enemyGroup.add(hpBarFill);
-    }
+    const fillGeo = new THREE.PlaneGeometry(3.6, 0.26);
+    const fillMat = new THREE.MeshBasicMaterial({ color: tierCfg.bracketColor, side: THREE.DoubleSide });
+    hpBarFill = new THREE.Mesh(fillGeo, fillMat);
+    hpBarFill.position.set(0, 4.1, 0.05);
+    enemyGroup.add(hpBarFill);
+
+    const hpLabel = createEnemyHpLabelSprite(tierCfg.hp, tierCfg.hp, tierCfg.bracketColor);
+    enemyGroup.add(hpLabel.sprite);
 
     const dirOffsets = {
         UP: { x: 0, y: 4.2 },
@@ -1228,6 +1290,8 @@ function spawnEnemy(customOpts = null) {
         lastHitTime: 0,
         tieModel,
         hpBarFill,
+        hpLabelCanvas: hpLabel.canvas,
+        hpLabelTexture: hpLabel.texture,
         preferredOffset: customOffset,
         chaseZ: (customOpts && customOpts.chaseZ !== undefined) ? customOpts.chaseZ : (-52 - Math.random() * 40),
         chaseTimeRemaining: 7.5 + Math.random() * 4.5,
@@ -1898,15 +1962,22 @@ function activateEvasiveManeuver() {
     r2Message.textContent = `⚡ R2-D2: תמרון התחמקות הופעל ל-3 שניות! (נותרו לך עוד ${state.evadesLeft} שימושים ב-SHIFT)`;
 }
 
-// --- Build & Spawn 3D Square Trench Obstacles / Barriers to Dodge ---
+// --- Build & Spawn 3D Square Trench Obstacles (Area = 1/4 of Trench Cross-Section) ---
 function spawnBarrier() {
     // Don't spawn barriers right on top of the Thermal Exhaust Port at the end
     if (state.distanceToPort < 550) return;
 
-    const squareSize = 9.0; // Square obstacle (9 x 9)
+    // Exact 1/4 of the trench cross-sectional area while staying a perfect square (~16.65 x 16.65)
+    const innerWidth = TRENCH_WIDTH - 2.4;
+    const squareSize = Math.sqrt((innerWidth * TRENCH_HEIGHT) / 4);
     const halfSize = squareSize / 2;
-    const cx = (Math.random() - 0.5) * 25;   // [-12.5, +12.5] inside the 42-wide trench
-    const cy = -3.5 + Math.random() * 13.5;  // [-3.5, +10.0] inside the 28-tall trench
+
+    // Keep the entire square cleanly inside the trench walls & floor
+    const maxOffsetX = innerWidth / 2 - halfSize - 0.5;
+    const minCenterY = TRENCH_FLOOR_Y + 0.75 + halfSize;
+    const maxCenterY = TRENCH_FLOOR_Y + TRENCH_HEIGHT - halfSize - 0.5;
+    const cx = (Math.random() * 2 - 1) * maxOffsetX;
+    const cy = minCenterY + Math.random() * (maxCenterY - minCenterY);
 
     const barrierGroup = new THREE.Group();
     const girderMat = new THREE.MeshStandardMaterial({
@@ -2935,12 +3006,7 @@ function animate(now) {
                     // Guaranteed Atomic Hit! Deal 2 full hits of damage to the target enemy!
                     const u = target.userData;
                     u.hp -= 2;
-
-                    if (u.hpBarFill && u.maxHp > 1) {
-                        const hpRatio = Math.max(0, u.hp / u.maxHp);
-                        u.hpBarFill.scale.x = hpRatio;
-                        u.hpBarFill.position.x = -1.8 * (1 - hpRatio);
-                    }
+                    updateEnemyHpDisplay(u);
 
                     triggerFlash('#76ff03', 0.25);
 
@@ -3208,12 +3274,8 @@ function animate(now) {
                         u.lastHitTime = now;
                         u.hp -= boltDamage;
 
-                        // Update 3D HP bar above enemy
-                        if (u.hpBarFill && u.maxHp > 1) {
-                            const hpRatio = Math.max(0, u.hp / u.maxHp);
-                            u.hpBarFill.scale.x = hpRatio;
-                            u.hpBarFill.position.x = -1.8 * (1 - hpRatio);
-                        }
+                        // Update 3D HP bar & numeric counter ("hp/maxHp") above enemy
+                        updateEnemyHpDisplay(u);
 
                         if (u.hp <= 0) {
                             audio.playExplosion(u.tier === 4);
