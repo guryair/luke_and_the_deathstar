@@ -917,7 +917,7 @@ const ENEMY_TIERS = {
         hp: 15,
         score: 150,
         chaseSpeed: 6.5,
-        fireInterval: 1.25,
+        fireInterval: 0.5,
         laserDamage: 6,
         hullColor: 0x9aaab8,
         bracketColor: 0x4fc3f7
@@ -928,7 +928,7 @@ const ENEMY_TIERS = {
         hp: 16,
         score: 300,
         chaseSpeed: 10.8,
-        fireInterval: 0.88,
+        fireInterval: 0.5,
         laserDamage: 8,
         hullColor: 0xcfd8dc,
         bracketColor: 0xffd54f
@@ -939,7 +939,7 @@ const ENEMY_TIERS = {
         hp: 18,
         score: 500,
         chaseSpeed: 5.8,
-        fireInterval: 1.0,
+        fireInterval: 0.5,
         laserDamage: 12,
         hullColor: 0x78909c,
         bracketColor: 0xff7043
@@ -950,7 +950,7 @@ const ENEMY_TIERS = {
         hp: 20,
         score: 1000,
         chaseSpeed: 9.6,
-        fireInterval: 0.65,
+        fireInterval: 0.5,
         laserDamage: 14,
         hullColor: 0x37474f,
         bracketColor: 0xff1744
@@ -1285,7 +1285,7 @@ function spawnEnemy(customOpts = null) {
         maxHp: tierCfg.hp,
         scoreValue: tierCfg.score,
         laserDamage: tierCfg.laserDamage * diffCfg.damageMul,
-        fireInterval: tierCfg.fireInterval * diffCfg.enemyFireMul,
+        fireInterval: 0.5,
         bracketColor: tierCfg.bracketColor,
         lastHitTime: 0,
         tieModel,
@@ -1296,7 +1296,7 @@ function spawnEnemy(customOpts = null) {
         chaseZ: (customOpts && customOpts.chaseZ !== undefined) ? customOpts.chaseZ : (-52 - Math.random() * 40),
         chaseTimeRemaining: 7.5 + Math.random() * 4.5,
         chaseSpeed: tierCfg.chaseSpeed,
-        fireTimer: 0.6 + Math.random() * 0.7,
+        fireTimer: 0.5,
         ringMesh: ring
     };
 
@@ -3198,10 +3198,10 @@ function animate(now) {
                 u.ringMesh.material.color.setHex(currentSector === state.currentDir ? 0x00e676 : u.bracketColor);
             }
 
-            // Enemy actively shoots dual Imperial lasers at the player!
+            // Enemy actively shoots dual Imperial lasers at the player every 0.5 seconds!
             u.fireTimer -= dt;
             if (u.fireTimer <= 0 && enemy.position.z < -25 && enemy.position.z > -210) {
-                u.fireTimer = u.fireInterval + Math.random() * 0.45;
+                u.fireTimer = u.fireInterval;
                 audio.playEnemyLaser();
 
                 const eBoltGeo = new THREE.CylinderGeometry(0.14, 0.14, 5.5, 6);
