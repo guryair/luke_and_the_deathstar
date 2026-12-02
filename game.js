@@ -321,9 +321,6 @@ const state = {
     falconEvent: null,
     evadesLeft: 2,        // Limited to 2 Shift evasions per game
     evadeTimer: 0,        // 3-second laser evasion timer when Shift is pressed
-    omniBurstsLeft: 2,    // Limited to 2 omnidirectional laser bursts (2s Space hold) per game
-    spaceChargeTimer: 0,  // Tracks how long Space has been held down
-    spaceChargeFired: false,
     wingmenLeft: 2,       // Limited to 2 Alt calls (2 X-Wing wingmen for 10s) per game
     wingmenTimer: 0,      // 10-second active timer for the 2 X-Wing wingmen
     wingmenFireTimer: 0,
@@ -341,8 +338,7 @@ const state = {
     shipY: 0,          // Ship vertical position inside taller trench (-5.8 to 11.5)
     currentDir: 'UP',  // Active 4-way firing direction: UP, DOWN, LEFT, RIGHT
     lastFireTime: 0,
-    fireCooldown: 334, // Max 3 shots per second (~334ms minimum interval)
-    shotTimestamps: [], // Tracks shots within the last 1000ms (strictly max 3/sec)
+    fireCooldown: 110, // Smooth rapid-fire interval while holding or tapping Space
     lastPlayerHitTime: 0,
     lastBeepTime: 0,
     keys: {
@@ -366,7 +362,6 @@ const state = {
 const shieldBar = document.getElementById('shield-bar');
 const shieldText = document.getElementById('shield-text');
 const evadeStatusVal = document.getElementById('evade-status-val');
-const omniStatusVal = document.getElementById('omni-status-val');
 const shiftBadge = document.getElementById('shift-badge');
 const altBadge = document.getElementById('alt-badge');
 const portProgressBar = document.getElementById('port-progress-bar');
@@ -1272,13 +1267,11 @@ function spawnEnemyWave(waveSize, waveNum, totalWaves) {
     r2Message.textContent = `🚨 גל חלליות אויב (${waveNum}/${totalWaves})! מופיעות ${waveSize} חלליות TIE במבנה קרב!`;
 }
 
-// --- Fire Player Quad Lasers (Spacebar — Single Press Only, Max 3 Shots Per Second) ---
+// --- Fire Player Quad Lasers (Spacebar — Supports Tap & Continuous Hold!) ---
 function firePlayerWeapon() {
     const now = performance.now();
-    state.shotTimestamps = state.shotTimestamps.filter(t => now - t < 1000);
-    if (state.shotTimestamps.length >= 3 || now - state.lastFireTime < state.fireCooldown) return;
+    if (now - state.lastFireTime < state.fireCooldown) return;
     state.lastFireTime = now;
-    state.shotTimestamps.push(now);
 
     audio.playLaser();
 
@@ -1335,69 +1328,6 @@ function firePlayerWeapon() {
         scene.add(bolt);
         playerLasers.push(bolt);
     });
-}
-
-// --- Fire Omnidirectional Laser Burst After Holding SPACE for 2 Seconds (Limited to 2 Uses Per Game!) ---
-function fireOmniLaserBurst() {
-    if (!state.running || state.explodingDeathStar) return;
-    if (state.omniBurstsLeft <= 0) {
-        audio.playErrorBeep();
-        r2Message.textContent = '⚠️ R2-D2: ניצלת כבר את 2 מטחי הלייזר ההיקפיים (2 שניות רווח) במשחק זה!';
-        return;
-    }
-
-    state.omniBurstsLeft -= 1;
-    audio.playLaser();
-    audio.playEvadeWhoosh();
-    triggerFlash('#00e676', 0.4);
-
-    if (omniStatusVal) {
-        omniStatusVal.textContent = `💥 ${state.omniBurstsLeft}`;
-    }
-
-    const wingOrigins = [
-        new THREE.Vector3(state.shipX - 3.55, state.shipY - 0.35, -1.1),
-        new THREE.Vector3(state.shipX + 3.55, state.shipY - 0.35, -1.1),
-        new THREE.Vector3(state.shipX - 3.55, state.shipY - 2.65, -1.1),
-        new THREE.Vector3(state.shipX + 3.55, state.shipY - 2.65, -1.1)
-    ];
-
-    const boltMat = new THREE.MeshBasicMaterial({ color: 0x00e676 });
-    const boltGeo = new THREE.CylinderGeometry(0.16, 0.16, 7.5, 8);
-    boltGeo.rotateX(Math.PI / 2);
-
-    // 1. Fire in a full 360-degree radial ring (12 directions: UP, DOWN, LEFT, RIGHT & diagonals!)
-    const targetPoints = [];
-    for (let k = 0; k < 12; k++) {
-        const ang = (k / 12) * Math.PI * 2;
-        targetPoints.push(
-            new THREE.Vector3(
-                state.shipX + Math.cos(ang) * 16,
-                state.shipY + Math.sin(ang) * 11,
-                -140
-            )
-        );
-    }
-
-    // 2. Also lock directly onto EVERY enemy currently in the trench so every direction is covered!
-    enemies.forEach(e => {
-        if (e.position.z < 5) {
-            targetPoints.push(e.position.clone());
-        }
-    });
-
-    targetPoints.forEach((pt, idx) => {
-        const origin = wingOrigins[idx % wingOrigins.length];
-        const bolt = new THREE.Mesh(boltGeo, boltMat);
-        bolt.position.copy(origin);
-        bolt.lookAt(pt);
-        const velocity = new THREE.Vector3().subVectors(pt, origin).normalize().multiplyScalar(340);
-        bolt.userData = { velocity, damage: 1, isOmni: true };
-        scene.add(bolt);
-        playerLasers.push(bolt);
-    });
-
-    r2Message.textContent = `💥 R2-D2: מטח לייזר לכל כיוון שוגר בהצלחה! (נותרו ${state.omniBurstsLeft} שימושים ב-2 שניות רווח)`;
 }
 
 // --- Summon 2 Allied X-Wing Wingmen via ALT for 10 Seconds (Lasers Deal 2 HP Damage, Limited to 2 Uses!) ---
@@ -1968,13 +1898,15 @@ function activateEvasiveManeuver() {
     r2Message.textContent = `⚡ R2-D2: תמרון התחמקות הופעל ל-3 שניות! (נותרו לך עוד ${state.evadesLeft} שימושים ב-SHIFT)`;
 }
 
-// --- Build & Spawn 3D Trench Obstacles / Barriers to Dodge ---
+// --- Build & Spawn 3D Square Trench Obstacles / Barriers to Dodge ---
 function spawnBarrier() {
     // Don't spawn barriers right on top of the Thermal Exhaust Port at the end
     if (state.distanceToPort < 550) return;
 
-    const types = ['TOP', 'BOTTOM', 'LEFT', 'RIGHT'];
-    const type = types[Math.floor(Math.random() * types.length)];
+    const squareSize = 9.0; // Square obstacle (9 x 9)
+    const halfSize = squareSize / 2;
+    const cx = (Math.random() - 0.5) * 25;   // [-12.5, +12.5] inside the 42-wide trench
+    const cy = -3.5 + Math.random() * 13.5;  // [-3.5, +10.0] inside the 28-tall trench
 
     const barrierGroup = new THREE.Group();
     const girderMat = new THREE.MeshStandardMaterial({
@@ -1988,54 +1920,35 @@ function spawnBarrier() {
     const laserGateMat = new THREE.MeshBasicMaterial({
         color: 0xff3d00,
         transparent: true,
-        opacity: 0.78
+        opacity: 0.82
     });
 
-    if (type === 'TOP' || type === 'BOTTOM') {
-        // Horizontal barrier blocking only a quarter (1/4) of the trench height
-        const beamH = TRENCH_HEIGHT / 4; // 7.0 units (quarter of 28)
-        const yCenter = type === 'TOP'
-            ? (TRENCH_FLOOR_Y + TRENCH_HEIGHT - beamH / 2 - 1.0)
-            : (TRENCH_FLOOR_Y + 0.75 + beamH / 2);
+    // Main square armored blast wall
+    const mainSquare = new THREE.Mesh(new THREE.BoxGeometry(squareSize, squareSize, 2.2), girderMat);
+    barrierGroup.add(mainSquare);
 
-        // Main armored blast wall
-        const mainWall = new THREE.Mesh(new THREE.BoxGeometry(TRENCH_WIDTH - 2.4, beamH, 2.2), girderMat);
-        mainWall.position.set(0, yCenter, 0);
-        barrierGroup.add(mainWall);
+    // Glowing yellow hazard frame around all 4 edges of the square
+    const borderThick = 0.5;
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(squareSize + borderThick, borderThick, 2.5), hazardYellowMat);
+    topBar.position.y = halfSize;
+    const botBar = new THREE.Mesh(new THREE.BoxGeometry(squareSize + borderThick, borderThick, 2.5), hazardYellowMat);
+    botBar.position.y = -halfSize;
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(borderThick, squareSize + borderThick, 2.5), hazardYellowMat);
+    leftBar.position.x = -halfSize;
+    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(borderThick, squareSize + borderThick, 2.5), hazardYellowMat);
+    rightBar.position.x = halfSize;
+    barrierGroup.add(topBar, botBar, leftBar, rightBar);
 
-        // Glowing warning edge bar along the inner passable edge
-        const edgeY = type === 'TOP' ? yCenter - beamH / 2 : yCenter + beamH / 2;
-        const hazardBar = new THREE.Mesh(new THREE.BoxGeometry(TRENCH_WIDTH - 2.2, 0.55, 2.5), hazardYellowMat);
-        hazardBar.position.set(0, edgeY, 0);
-        barrierGroup.add(hazardBar);
+    // Inner red laser X-warning cross on the square face
+    const diagLen = squareSize * 1.15;
+    const cross1 = new THREE.Mesh(new THREE.BoxGeometry(diagLen, 0.32, 2.65), laserGateMat);
+    cross1.rotation.z = Math.PI / 4;
+    const cross2 = new THREE.Mesh(new THREE.BoxGeometry(diagLen, 0.32, 2.65), laserGateMat);
+    cross2.rotation.z = -Math.PI / 4;
+    barrierGroup.add(cross1, cross2);
 
-        const laserStrip = new THREE.Mesh(new THREE.BoxGeometry(TRENCH_WIDTH - 2.2, 0.35, 2.7), laserGateMat);
-        laserStrip.position.set(0, edgeY + (type === 'TOP' ? -0.45 : 0.45), 0);
-        barrierGroup.add(laserStrip);
-    } else {
-        // Vertical barrier blocking only a quarter (1/4) of the trench width
-        const innerHalfW = TRENCH_WIDTH / 2 - 1.2;
-        const beamW = (TRENCH_WIDTH - 2.4) / 4;
-        const xCenter = type === 'LEFT' ? -(innerHalfW - beamW / 2) : (innerHalfW - beamW / 2);
-        const wallCenterY = TRENCH_FLOOR_Y + TRENCH_HEIGHT / 2;
-
-        const mainWall = new THREE.Mesh(new THREE.BoxGeometry(beamW, TRENCH_HEIGHT - 1.5, 2.2), girderMat);
-        mainWall.position.set(xCenter, wallCenterY, 0);
-        barrierGroup.add(mainWall);
-
-        // Glowing warning edge bar along the inner passable edge
-        const edgeX = type === 'LEFT' ? xCenter + beamW / 2 : xCenter - beamW / 2;
-        const hazardBar = new THREE.Mesh(new THREE.BoxGeometry(0.55, TRENCH_HEIGHT - 1.4, 2.5), hazardYellowMat);
-        hazardBar.position.set(edgeX, wallCenterY, 0);
-        barrierGroup.add(hazardBar);
-
-        const laserStrip = new THREE.Mesh(new THREE.BoxGeometry(0.35, TRENCH_HEIGHT - 1.4, 2.7), laserGateMat);
-        laserStrip.position.set(edgeX + (type === 'LEFT' ? 0.45 : -0.45), wallCenterY, 0);
-        barrierGroup.add(laserStrip);
-    }
-
-    barrierGroup.position.set(0, 0, -290);
-    barrierGroup.userData = { type };
+    barrierGroup.position.set(cx, cy, -290);
+    barrierGroup.userData = { cx, cy, halfSize };
     scene.add(barrierGroup);
     barriers.push(barrierGroup);
 }
@@ -2153,9 +2066,6 @@ function startGame() {
     state.falconLeft = 1;
     state.evadesLeft = 2;
     state.evadeTimer = 0;
-    state.omniBurstsLeft = 2;
-    state.spaceChargeTimer = 0;
-    state.spaceChargeFired = false;
     state.wingmenLeft = 2;
     state.wingmenTimer = 0;
     state.wingmenFireTimer = 0;
@@ -2190,7 +2100,6 @@ function startGame() {
     const joystickEl = document.getElementById('mobile-joystick');
     if (joystickEl) joystickEl.classList.remove('dragging');
     state.lastFireTime = 0;
-    state.shotTimestamps = [];
     setFiringDirection('UP');
 
     enemies.forEach(e => scene.remove(e));
@@ -2218,9 +2127,6 @@ function startGame() {
     shieldText.textContent = '100%';
     if (evadeStatusVal) {
         evadeStatusVal.textContent = '⚡ 2';
-    }
-    if (omniStatusVal) {
-        omniStatusVal.textContent = '💥 2';
     }
     if (shiftBadge) {
         shiftBadge.classList.remove('active');
@@ -2264,7 +2170,6 @@ const WHEEL_ACTIONS = {
     EVADE:   { icon: '⚡', label: 'סילון 3ש\'', getCount: () => state.evadesLeft,   exec: () => activateEvasiveManeuver() },
     WINGMEN: { icon: '✈️', label: '2X-Wing',  getCount: () => state.wingmenLeft,  exec: () => summonWingmenXWings() },
     FALCON:  { icon: '🛸', label: 'פלקון',    getCount: () => state.falconLeft,   exec: () => summonMillenniumFalcon() },
-    OMNI:    { icon: '💥', label: 'לייזר היקפי', getCount: () => state.omniBurstsLeft, exec: () => fireOmniLaserBurst() },
     BOMB:    { icon: '💣', label: 'הטלת פצצה', getCount: () => state.bombsLeft,    exec: () => dropProtonBomb() }
 };
 state.selectedWheelAction = 'MISSILE';
@@ -2470,7 +2375,7 @@ function setupMobileTouchControls() {
 
     const actionWheelEl = document.getElementById('mobile-action-wheel');
     if (actionWheelEl) {
-        const wheelOrder = ['MISSILE', 'EVADE', 'WINGMEN', 'FALCON', 'OMNI', 'BOMB'];
+        const wheelOrder = ['MISSILE', 'EVADE', 'WINGMEN', 'FALCON', 'BOMB'];
         actionWheelEl.addEventListener('touchmove', (e) => {
             const t = e.targetTouches[0];
             if (!t) return;
@@ -2479,10 +2384,10 @@ function setupMobileTouchControls() {
             const dx = t.clientX - (rect.left + rect.width / 2);
             const dy = t.clientY - (rect.top + rect.height / 2);
             if (Math.hypot(dx, dy) < 16) return;
-            // Angle from top (0 deg clockwise)
+            // Angle from top (0 deg clockwise, 5 slices every 72 deg)
             let deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
             if (deg < 0) deg += 360;
-            const idx = Math.floor(((deg + 30) % 360) / 60);
+            const idx = Math.floor(((deg + 36) % 360) / 72);
             selectWheelAction(wheelOrder[idx]);
         }, { passive: false });
     }
@@ -2498,27 +2403,20 @@ function setupMobileTouchControls() {
         execBtn.addEventListener('click', runExec);
     }
 
-    // Primary Laser Fire Button (Single tap = normal laser, 2s hold = Omni Laser Burst!)
+    // Primary Laser Fire Button (Tap or Hold for continuous rapid fire!)
     const fireBtn = document.getElementById('mobile-fire-btn');
     if (fireBtn) {
         const startFire = (e) => {
             e.preventDefault();
             if (!state.running || state.explodingDeathStar) return;
             state.keys.Space = true;
-            state.spaceChargeTimer = 0;
-            state.spaceChargeFired = false;
             fireBtn.classList.add('charging');
             firePlayerWeapon();
         };
         const endFire = (e) => {
             if (e) e.preventDefault();
             state.keys.Space = false;
-            state.spaceChargeTimer = 0;
-            state.spaceChargeFired = false;
             fireBtn.classList.remove('charging');
-            if (omniStatusVal) {
-                omniStatusVal.textContent = `💥 ${state.omniBurstsLeft}`;
-            }
         };
         fireBtn.addEventListener('touchstart', startFire, { passive: false });
         fireBtn.addEventListener('touchend', endFire, { passive: false });
@@ -2575,10 +2473,8 @@ window.addEventListener('keydown', (e) => {
         setFiringDirection('RIGHT');
     } else if (e.code === 'Space') {
         e.preventDefault();
-        // Single press fires normal laser; holding for 2 seconds charges Omnidirectional Laser Burst!
-        if (state.running && !state.explodingDeathStar && !e.repeat) {
-            state.spaceChargeTimer = 0;
-            state.spaceChargeFired = false;
+        // Tap or hold Space for continuous rapid-fire green lasers!
+        if (state.running && !state.explodingDeathStar) {
             firePlayerWeapon();
         }
     } else if (e.code === 'ControlLeft' || e.code === 'ControlRight' || e.key === 'Control') {
@@ -2612,13 +2508,6 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
     if (e.code in state.keys) {
         state.keys[e.code] = false;
-    }
-    if (e.code === 'Space') {
-        state.spaceChargeTimer = 0;
-        state.spaceChargeFired = false;
-        if (omniStatusVal) {
-            omniStatusVal.textContent = `💥 ${state.omniBurstsLeft}`;
-        }
     }
 });
 
@@ -2766,18 +2655,9 @@ function animate(now) {
             }
         }
 
-        // 2c. Update 2-Second SPACE Hold for Omnidirectional Laser Burst (Limited to 2 Per Game!)
-        if (state.keys.Space && !state.spaceChargeFired && !state.explodingDeathStar) {
-            if (state.omniBurstsLeft > 0) {
-                state.spaceChargeTimer += dt;
-                if (state.spaceChargeTimer > 0.25 && omniStatusVal) {
-                    omniStatusVal.textContent = `💥 טוען (${state.spaceChargeTimer.toFixed(1)}/2ש')`;
-                }
-                if (state.spaceChargeTimer >= 2.0) {
-                    state.spaceChargeFired = true;
-                    fireOmniLaserBurst();
-                }
-            }
+        // 2c. Continuous Rapid-Fire Laser while SPACE (or Mobile Fire Button) is held down
+        if (state.keys.Space && !state.explodingDeathStar) {
+            firePlayerWeapon();
         }
 
         // 2d. Update 2 Allied X-Wing Wingmen Summoned via ALT (10 Seconds, Lasers Deal 2 HP Damage!)
@@ -2861,14 +2741,13 @@ function animate(now) {
             const barrier = barriers[i];
             barrier.position.z += worldScrollSpeed * dt;
 
-            // Check collision when barrier passes through Luke's X-Wing Z zone (-1.8 to +3.5)
+            // Check collision when square barrier passes through Luke's X-Wing Z zone (-1.8 to +3.5)
             if (!barrier.userData.hitChecked && barrier.position.z > -1.8 && barrier.position.z < 3.5) {
-                const bType = barrier.userData.type;
-                let hitBarrier = false;
-                if (bType === 'TOP' && state.shipY > 8.2) hitBarrier = true;
-                if (bType === 'BOTTOM' && state.shipY < -1.8) hitBarrier = true;
-                if (bType === 'LEFT' && state.shipX < -9.2) hitBarrier = true;
-                if (bType === 'RIGHT' && state.shipX > 9.2) hitBarrier = true;
+                const { cx, cy, halfSize } = barrier.userData;
+                const shipCenterY = state.shipY - 1.2;
+                const hitBarrier =
+                    Math.abs(state.shipX - cx) < (halfSize + 1.4) &&
+                    Math.abs(shipCenterY - cy) < (halfSize + 0.8);
 
                 if (hitBarrier) {
                     barrier.userData.hitChecked = true;
@@ -3321,9 +3200,8 @@ function animate(now) {
                     hit = true;
 
                     const isWingmanBolt = Boolean(bolt.userData.isWingman);
-                    const isOmniBolt = Boolean(bolt.userData.isOmni);
                     const boltDamage = bolt.userData.damage || 1;
-                    const debounceMs = (isWingmanBolt || isOmniBolt) ? 35 : 95;
+                    const debounceMs = isWingmanBolt ? 35 : 85;
 
                     // Normal Spacebar 4-bolt volley counts as 1 hit; Wingman X-Wing lasers deal 2 HP damage!
                     if (now - u.lastHitTime > debounceMs) {

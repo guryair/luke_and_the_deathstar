@@ -1051,13 +1051,12 @@ body.mobile-mode .cockpit-svg {
     transition: all 0.14s ease;
 }
 
-/* Position the 6 slices around the 112x112 circle (radius = 39px from center 56,56) */
+/* Position the 5 slices around the 112x112 circle (radius = 39px from center 56,56, every 72 deg) */
 .wheel-slice.pos-0 { left: 56px; top: 17px; } /* Top (0 deg) */
-.wheel-slice.pos-1 { left: 90px; top: 36px; } /* Top-Right (60 deg) */
-.wheel-slice.pos-2 { left: 90px; top: 76px; } /* Bottom-Right (120 deg) */
-.wheel-slice.pos-3 { left: 56px; top: 95px; } /* Bottom (180 deg) */
-.wheel-slice.pos-4 { left: 22px; top: 76px; } /* Bottom-Left (240 deg) */
-.wheel-slice.pos-5 { left: 22px; top: 36px; } /* Top-Left (300 deg) */
+.wheel-slice.pos-1 { left: 93px; top: 44px; } /* Upper-Right (72 deg) */
+.wheel-slice.pos-2 { left: 79px; top: 88px; } /* Lower-Right (144 deg) */
+.wheel-slice.pos-3 { left: 33px; top: 88px; } /* Lower-Left (216 deg) */
+.wheel-slice.pos-4 { left: 19px; top: 44px; } /* Upper-Left (288 deg) */
 
 .wheel-slice .w-icon {
     font-size: 0.78rem;
@@ -1354,13 +1353,12 @@ body.mobile-mode .cockpit-svg {
         margin-top: -15px;
     }
 
-    /* Radius = 34px around center (49, 49) */
+    /* Radius = 34px around center (49, 49), every 72 deg */
     .wheel-slice.pos-0 { left: 49px; top: 15px; }
-    .wheel-slice.pos-1 { left: 78px; top: 32px; }
-    .wheel-slice.pos-2 { left: 78px; top: 66px; }
-    .wheel-slice.pos-3 { left: 49px; top: 83px; }
-    .wheel-slice.pos-4 { left: 20px; top: 66px; }
-    .wheel-slice.pos-5 { left: 20px; top: 32px; }
+    .wheel-slice.pos-1 { left: 81px; top: 38px; }
+    .wheel-slice.pos-2 { left: 69px; top: 77px; }
+    .wheel-slice.pos-3 { left: 29px; top: 77px; }
+    .wheel-slice.pos-4 { left: 17px; top: 38px; }
 
     .wheel-center-hub {
         width: 32px;
