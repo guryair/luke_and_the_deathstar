@@ -399,30 +399,30 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 0.62;
 renderer.outputEncoding = THREE.sRGBEncoding;
 container.appendChild(renderer.domElement);
 
-// Lighting (Filmic Star Wars Trench Lighting — natural contrast, realistic metallic reflections & warm cockpit key light)
-const ambientLight = new THREE.AmbientLight(0x3b4d63, 0.52);
+// Lighting (Dark, Moody Cinematic Star Wars Trench Lighting)
+const ambientLight = new THREE.AmbientLight(0x28364a, 0.28);
 scene.add(ambientLight);
 
-const hemiLight = new THREE.HemisphereLight(0x88b4e8, 0x162233, 0.42);
+const hemiLight = new THREE.HemisphereLight(0x4b6e99, 0x0a101a, 0.18);
 scene.add(hemiLight);
 
-const dirLight = new THREE.DirectionalLight(0xfff1dc, 1.75);
+const dirLight = new THREE.DirectionalLight(0xffe8cc, 1.15);
 dirLight.position.set(-75, 58, 30); // Illuminates right trench wall & metallic greebles with cinematic contrast
 scene.add(dirLight);
 
-const rimLight = new THREE.DirectionalLight(0x5b95d6, 0.48);
+const rimLight = new THREE.DirectionalLight(0x3a6aa3, 0.25);
 rimLight.position.set(45, 25, -40);
 scene.add(rimLight);
 
-const cockpitLight = new THREE.PointLight(0xffdfb8, 0.85, 12);
+const cockpitLight = new THREE.PointLight(0xffd2a6, 0.52, 10);
 cockpitLight.position.set(0.2, 0.45, 9.5);
 scene.add(cockpitLight);
 
-const cockpitFillLight = new THREE.PointLight(0x4a90d9, 0.55, 10);
+const cockpitFillLight = new THREE.PointLight(0x2e64a3, 0.30, 8);
 cockpitFillLight.position.set(-0.4, -0.1, 8.9);
 scene.add(cockpitFillLight);
 
@@ -1311,21 +1311,21 @@ const wallMat = new THREE.MeshStandardMaterial({
     map: deathStarGreebleTex,
     bumpMap: deathStarGreebleTex,
     bumpScale: 0.42,
-    color: 0x5c85b8,
-    roughness: 0.68,
+    color: 0x26446b,
+    roughness: 0.72,
     metalness: 0.52
 });
 const panelMat = new THREE.MeshStandardMaterial({
     map: deathStarGreebleTex,
     bumpMap: deathStarGreebleTex,
     bumpScale: 0.36,
-    color: 0x456e9e,
-    roughness: 0.62,
+    color: 0x1b3454,
+    roughness: 0.66,
     metalness: 0.58
 });
 const darkGreebleMat = new THREE.MeshStandardMaterial({
-    color: 0x1a304d,
-    roughness: 0.66,
+    color: 0x102036,
+    roughness: 0.7,
     metalness: 0.62
 });
 const floorStreakMat = new THREE.MeshBasicMaterial({ color: 0xd7dde6 });
