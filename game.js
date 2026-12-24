@@ -250,17 +250,17 @@ const audio = new StarWarsAudio();
 const DIRECTIONS = {
     UP: {
         id: 'UP',
-        label: 'למעלה ▲',
-        aimOffset: { x: 0, y: 7.5 },
-        reticleOffset: { x: 0, y: -55 },
+        label: 'ישר ▲',
+        aimOffset: { x: 0, y: 0 },
+        reticleOffset: { x: 0, y: 0 },
         hudId: 'dir-up',
         keyId: 'key-up'
     },
     DOWN: {
         id: 'DOWN',
-        label: 'למטה ▼',
-        aimOffset: { x: 0, y: -7.5 },
-        reticleOffset: { x: 0, y: 55 },
+        label: 'ישר ▼',
+        aimOffset: { x: 0, y: 0 },
+        reticleOffset: { x: 0, y: 0 },
         hudId: 'dir-down',
         keyId: 'key-down'
     },
