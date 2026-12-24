@@ -400,17 +400,160 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 container.appendChild(renderer.domElement);
 
-// Lighting
-const ambientLight = new THREE.AmbientLight(0x6688aa, 0.85);
+// Lighting (High-Contrast Star Wars Trench Lighting — bright right wall, deep shadow left wall!)
+const ambientLight = new THREE.AmbientLight(0x4a5b70, 0.58);
 scene.add(ambientLight);
 
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
-dirLight.position.set(30, 80, 60);
+const dirLight = new THREE.DirectionalLight(0xfff4e0, 1.85);
+dirLight.position.set(-75, 58, 30); // Illuminates the right trench wall brightly & casts left wall into cinematic shadow!
 scene.add(dirLight);
 
-const trenchPointLight = new THREE.PointLight(0x00b0ff, 1.2, 95);
-trenchPointLight.position.set(0, 2, 0);
-scene.add(trenchPointLight);
+const rimLight = new THREE.DirectionalLight(0x6ea8fe, 0.45);
+rimLight.position.set(45, 25, -40);
+scene.add(rimLight);
+
+const cockpitLight = new THREE.PointLight(0x90caf9, 0.95, 16);
+cockpitLight.position.set(0, 0.4, 9.4);
+scene.add(cockpitLight);
+
+// --- Procedural Movie-Accurate Canvas Textures (X-Wing Weathering, TIE Solar Panels, Death Star Trench Greebles) ---
+function createWeatheredXWingTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#d7d5cc';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle weathered metallic panels & grime
+    for (let i = 0; i < 45; i++) {
+        const shade = 170 + Math.floor(Math.random() * 55);
+        ctx.fillStyle = `rgba(${shade}, ${shade - 4}, ${shade - 10}, 0.35)`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 18 + Math.random() * 60, 12 + Math.random() * 48);
+    }
+
+    // Panel seam lines
+    ctx.strokeStyle = 'rgba(55, 62, 70, 0.55)';
+    ctx.lineWidth = 2;
+    for (let y = 32; y < 256; y += 32) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(256, y);
+        ctx.stroke();
+    }
+    for (let x = 42; x < 256; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 256);
+        ctx.stroke();
+    }
+
+    // Battle scorch streaks
+    for (let i = 0; i < 20; i++) {
+        ctx.fillStyle = 'rgba(42, 38, 35, 0.25)';
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 4 + Math.random() * 14, 18 + Math.random() * 45);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+}
+
+function createTIESolarTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#14171c';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Fine solar collector striations (matching Image 2 & Image 3)
+    ctx.strokeStyle = '#262c36';
+    ctx.lineWidth = 2;
+    for (let y = 0; y < 256; y += 8) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(256, y);
+        ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(90, 102, 118, 0.28)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < 256; x += 24) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 256);
+        ctx.stroke();
+    }
+
+    // Subtle weathered metallic sheen
+    for (let i = 0; i < 25; i++) {
+        ctx.fillStyle = 'rgba(130, 140, 155, 0.06)';
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 30 + Math.random() * 60, 8 + Math.random() * 20);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+}
+
+function createDeathStarGreebleTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#6c737c';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Dense industrial Death Star armor plates (matching Image 4)
+    for (let y = 0; y < 512; y += 32) {
+        for (let x = 0; x < 512; x += 32) {
+            const v = 78 + Math.floor(Math.random() * 72);
+            ctx.fillStyle = `rgb(${v}, ${v + 2}, ${v + 5})`;
+            ctx.fillRect(x + 2, y + 2, 28, 28);
+
+            // Recessed dark vents/slots
+            if (Math.random() < 0.32) {
+                ctx.fillStyle = '#1c2026';
+                ctx.fillRect(x + 6, y + 8, 18, 6);
+                ctx.fillRect(x + 6, y + 18, 18, 4);
+            }
+            // Tiny warm-white industrial trench lights
+            if (Math.random() < 0.07) {
+                ctx.fillStyle = '#fff3d6';
+                ctx.fillRect(x + 12, y + 13, 6, 4);
+            }
+        }
+    }
+
+    // Deep dark trench panel grooves
+    ctx.strokeStyle = '#1f242b';
+    ctx.lineWidth = 3;
+    for (let i = 0; i <= 512; i += 64) {
+        ctx.beginPath();
+        ctx.moveTo(0, i);
+        ctx.lineTo(512, i);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, 512);
+        ctx.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 2);
+    return tex;
+}
+
+const xwingHullTex = createWeatheredXWingTexture();
+const tieSolarTex = createTIESolarTexture();
+const deathStarGreebleTex = createDeathStarGreebleTexture();
 
 // --- 3D Objects Collections ---
 const playerLasers = [];
@@ -419,63 +562,99 @@ const enemies = [];
 const bombs = [];
 const homingMissiles = [];
 const falconBeams = [];
-const barriers = [];
+const turrets = [];
 const particles = [];
 const trenchSegments = [];
 
-// --- Build Luke Skywalker's Full 3D X-Wing Starfighter (Red 5) & Allied X-Wing Wingmen ---
+// --- Build Luke Skywalker's Movie-Accurate T-65B X-Wing (Image 1) + First-Person 3D Cockpit & Animated Pilot Hands ---
 const shipGroup = new THREE.Group();
 scene.add(shipGroup);
 const engineGlowMeshes = [];
 let wingmanLeftGroup = null;
 let wingmanRightGroup = null;
 
-function buildSingleXWingMesh(stripeHex = 0xd32f2f, trackGlows = false) {
+// Interactive 3D Cockpit Controls & Pilot Hand Animation State
+const cockpitAnim = {
+    flightStickPivot: null,
+    throttleLeverPivot: null,
+    rightHand: null,
+    leftHand: null,
+    fireTriggerMesh: null,
+    switches: {},
+    leftAction: null,
+    leftActionTimer: 0,
+    leftActionDuration: 0.55,
+    fireRecoil: 0
+};
+
+function triggerPilotHandAction(actionKey) {
+    cockpitAnim.leftAction = actionKey;
+    cockpitAnim.leftActionTimer = cockpitAnim.leftActionDuration;
+}
+
+function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayerCockpit = false) {
     const xwing = new THREE.Group();
 
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.45 });
-    const darkHullMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.6 });
-    const stripeMat = new THREE.MeshStandardMaterial({ color: stripeHex, roughness: 0.45 });
-    const canopyGlassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.85 });
-    const cannonMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.25 });
+    const hullMat = new THREE.MeshStandardMaterial({
+        map: xwingHullTex,
+        color: 0xe6e4dc,
+        roughness: 0.62,
+        metalness: 0.32
+    });
+    const darkHullMat = new THREE.MeshStandardMaterial({
+        color: 0x3b424c,
+        roughness: 0.55,
+        metalness: 0.65
+    });
+    const intakeBlackMat = new THREE.MeshBasicMaterial({ color: 0x0b0e13 });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: stripeHex, roughness: 0.58, metalness: 0.2 });
+    const canopyGlassMat = new THREE.MeshStandardMaterial({ color: 0x101824, roughness: 0.15, metalness: 0.85 });
+    const cannonMat = new THREE.MeshStandardMaterial({ color: 0xc2c7ce, metalness: 0.72, roughness: 0.32 });
     const tipGlowMat = new THREE.MeshBasicMaterial({ color: 0x00e676 });
 
-    // 1. Rear Engine Block & Main Fuselage
-    const rearBlockGeo = new THREE.BoxGeometry(1.35, 0.95, 2.6);
+    // 1. Rear Engine Block & Tapered Weathered Nose Fuselage (matching Image 1)
+    const rearBlockGeo = new THREE.BoxGeometry(1.42, 0.96, 2.7);
     const rearBlock = new THREE.Mesh(rearBlockGeo, hullMat);
-    rearBlock.position.set(0, 0, 0.6);
+    rearBlock.position.set(0, -0.05, 0.8);
     xwing.add(rearBlock);
 
     // Tapered Hexagonal Nose Fuselage pointing forward (-Z)
-    const fuselageGeo = new THREE.CylinderGeometry(0.24, 0.68, 6.2, 6);
-    fuselageGeo.rotateX(Math.PI / 2); // Narrow tip at -Z, wider base at +Z!
+    const fuselageGeo = new THREE.CylinderGeometry(0.24, 0.72, 6.8, 6);
+    fuselageGeo.rotateX(Math.PI / 2);
     const fuselage = new THREE.Mesh(fuselageGeo, hullMat);
-    fuselage.position.set(0, -0.04, -3.6);
+    fuselage.position.set(0, -0.1, -3.7);
     xwing.add(fuselage);
 
-    // Dark Nose Tip Cone
-    const noseTipGeo = new THREE.ConeGeometry(0.24, 0.9, 6);
-    noseTipGeo.rotateX(-Math.PI / 2);
+    // Flat armored nose tip cone (Image 1 blunt wedge tip)
+    const noseTipGeo = new THREE.CylinderGeometry(0.12, 0.24, 0.85, 6);
+    noseTipGeo.rotateX(Math.PI / 2);
     const noseTip = new THREE.Mesh(noseTipGeo, darkHullMat);
-    noseTip.position.set(0, -0.04, -7.1);
+    noseTip.position.set(0, -0.1, -7.45);
     xwing.add(noseTip);
 
-    // Squadron Top Spine Stripe along the nose
-    const spineStripeGeo = new THREE.BoxGeometry(0.32, 0.12, 5.6);
-    const spineStripe = new THREE.Mesh(spineStripeGeo, stripeMat);
-    spineStripe.position.set(0, 0.34, -3.2);
-    xwing.add(spineStripe);
+    // Iconic Red-5 Twin Nose Stripes & Weathered Cheek Panels (Image 1)
+    [-0.28, 0.28].forEach(sx => {
+        const cheekStripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 4.6), stripeMat);
+        cheekStripe.position.set(sx, 0.26, -3.2);
+        cheekStripe.rotation.y = sx < 0 ? -0.06 : 0.06;
+        xwing.add(cheekStripe);
+    });
+    const noseDetail = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 1.4), darkHullMat);
+    noseDetail.position.set(0, 0.24, -5.6);
+    xwing.add(noseDetail);
 
-    // 2. Armored Cockpit Canopy
-    const canopyGeo = new THREE.CylinderGeometry(0.28, 0.52, 2.2, 6);
-    canopyGeo.rotateX(Math.PI / 2);
-    const canopy = new THREE.Mesh(canopyGeo, canopyGlassMat);
-    canopy.position.set(0, 0.48, -0.5);
-    xwing.add(canopy);
+    // 2. Armored Cockpit Canopy (hidden on player's own ship so First-Person camera looks out cleanly!)
+    if (!isPlayerCockpit) {
+        const canopyGeo = new THREE.CylinderGeometry(0.28, 0.54, 2.3, 6);
+        canopyGeo.rotateX(Math.PI / 2);
+        const canopy = new THREE.Mesh(canopyGeo, canopyGlassMat);
+        canopy.position.set(0, 0.46, -0.45);
+        xwing.add(canopy);
+    }
 
-    // 3. R2-D2 Astromech Droid Dome right behind the cockpit!
+    // 3. R2-D2 Astromech Droid Dome right behind the cockpit
     const r2Group = new THREE.Group();
-    r2Group.position.set(0, 0.52, 0.95);
+    r2Group.position.set(0, 0.5, 1.05);
     const r2DomeGeo = new THREE.SphereGeometry(0.32, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2);
     const r2SilverMat = new THREE.MeshStandardMaterial({ color: 0xe0e0e0, metalness: 0.8, roughness: 0.2 });
     const r2BlueMat = new THREE.MeshBasicMaterial({ color: 0x1565c0 });
@@ -485,70 +664,94 @@ function buildSingleXWingMesh(stripeHex = 0xd32f2f, trackGlows = false) {
     r2Group.add(r2Dome, r2Band);
     xwing.add(r2Group);
 
-    // 4. Four S-Foils (Wings in "X" Attack Position) + 4 Engines + 4 Wingtip Laser Cannons
+    // 4. Four S-Foils (Wings in "X" Attack Position) + Large Circular Turbine Intakes + Flared Wingtip Cannons (Image 1!)
     const wingConfigs = [
-        { side: -1, vSign: 1, angle: 0.32 },   // Top-Left Wing
-        { side: 1,  vSign: 1, angle: -0.32 },  // Top-Right Wing
-        { side: -1, vSign: -1, angle: -0.32 }, // Bottom-Left Wing
-        { side: 1,  vSign: -1, angle: 0.32 }   // Bottom-Right Wing
+        { side: -1, vSign: 1, angle: 0.28 },   // Top-Left Wing
+        { side: 1,  vSign: 1, angle: -0.28 },  // Top-Right Wing
+        { side: -1, vSign: -1, angle: -0.28 }, // Bottom-Left Wing
+        { side: 1,  vSign: -1, angle: 0.28 }   // Bottom-Right Wing
     ];
 
     wingConfigs.forEach(cfg => {
         const wingPivot = new THREE.Group();
-        wingPivot.position.set(cfg.side * 0.55, cfg.vSign * 0.18, 0.8);
+        wingPivot.position.set(cfg.side * 0.58, cfg.vSign * 0.2, 0.75);
         wingPivot.rotation.z = cfg.angle;
 
-        // Wing Blade
-        const wingSpan = 3.2;
-        const wingGeo = new THREE.BoxGeometry(wingSpan, 0.10, 1.55);
+        // Tapered S-Foil Wing Blade
+        const wingSpan = 3.55;
+        const wingGeo = new THREE.BoxGeometry(wingSpan, 0.11, 1.65);
         const wingMesh = new THREE.Mesh(wingGeo, hullMat);
         wingMesh.position.set(cfg.side * (wingSpan / 2), 0, 0);
         wingPivot.add(wingMesh);
 
-        // Squadron Flap Markings on the wing
-        const markGeo = new THREE.BoxGeometry(1.1, 0.12, 0.45);
+        // Red-5 Squadron Wing Markings (Image 1)
+        const markGeo = new THREE.BoxGeometry(1.15, 0.13, 0.52);
         const markMesh = new THREE.Mesh(markGeo, stripeMat);
-        markMesh.position.set(cfg.side * (wingSpan * 0.62), 0, 0.35);
+        markMesh.position.set(cfg.side * (wingSpan * 0.64), 0, 0.22);
         wingPivot.add(markMesh);
 
-        // Cylindrical Incom 4L4 Fusial Thrust Engine near the wing root
-        const engineGeo = new THREE.CylinderGeometry(0.32, 0.32, 2.2, 14);
+        // Large Circular Incom 4L4 Fusial Thrust Engine Cowling & Dark Turbine Intake (Image 1!)
+        const engineGeo = new THREE.CylinderGeometry(0.46, 0.42, 2.35, 18);
         engineGeo.rotateX(Math.PI / 2);
         const engineMesh = new THREE.Mesh(engineGeo, darkHullMat);
-        engineMesh.position.set(cfg.side * 0.65, cfg.vSign * 0.22, 0.15);
+        engineMesh.position.set(cfg.side * 0.74, cfg.vSign * 0.24, 0.05);
         wingPivot.add(engineMesh);
 
-        // Rear Exhaust Nozzle + Glowing Thruster Core (facing the player camera!)
-        const nozzleGeo = new THREE.CylinderGeometry(0.24, 0.30, 0.55, 14);
+        // Hollow front circular intake lip & dark turbine interior
+        const intakeRingGeo = new THREE.TorusGeometry(0.43, 0.055, 8, 18);
+        const intakeRing = new THREE.Mesh(intakeRingGeo, cannonMat);
+        intakeRing.position.set(cfg.side * 0.74, cfg.vSign * 0.24, -1.12);
+        wingPivot.add(intakeRing);
+
+        const intakeVoid = new THREE.Mesh(new THREE.CircleGeometry(0.39, 16), intakeBlackMat);
+        intakeVoid.rotation.y = Math.PI; // Facing forward (-Z)
+        intakeVoid.position.set(cfg.side * 0.74, cfg.vSign * 0.24, -1.11);
+        wingPivot.add(intakeVoid);
+
+        // Rear Exhaust Nozzle + Glowing Thruster Core
+        const nozzleGeo = new THREE.CylinderGeometry(0.28, 0.36, 0.6, 14);
         nozzleGeo.rotateX(Math.PI / 2);
         const nozzleMesh = new THREE.Mesh(nozzleGeo, cannonMat);
-        nozzleMesh.position.set(cfg.side * 0.65, cfg.vSign * 0.22, 1.45);
+        nozzleMesh.position.set(cfg.side * 0.74, cfg.vSign * 0.24, 1.48);
         wingPivot.add(nozzleMesh);
 
-        const glowGeo = new THREE.CircleGeometry(0.22, 14);
+        const glowGeo = new THREE.CircleGeometry(0.25, 14);
         const glowMat = new THREE.MeshBasicMaterial({ color: 0xff4081 });
         const glowMesh = new THREE.Mesh(glowGeo, glowMat);
-        glowMesh.position.set(cfg.side * 0.65, cfg.vSign * 0.22, 1.74);
+        glowMesh.position.set(cfg.side * 0.74, cfg.vSign * 0.24, 1.79);
         wingPivot.add(glowMesh);
         if (trackGlows) {
             engineGlowMeshes.push(glowMesh);
         }
 
-        // Wingtip Laser Cannon Housing & Long Barrel
-        const podGeo = new THREE.CylinderGeometry(0.14, 0.14, 1.8, 10);
+        // Wingtip Laser Cannon Housing, Long Slender Barrel & Iconic Flared Fork Tip (Image 1!)
+        const podGeo = new THREE.CylinderGeometry(0.18, 0.18, 1.65, 12);
         podGeo.rotateX(Math.PI / 2);
         const podMesh = new THREE.Mesh(podGeo, darkHullMat);
-        podMesh.position.set(cfg.side * wingSpan, 0, -0.1);
+        podMesh.position.set(cfg.side * wingSpan, 0, -0.05);
         wingPivot.add(podMesh);
 
-        const barrelGeo = new THREE.CylinderGeometry(0.06, 0.09, 3.4, 8);
+        const barrelGeo = new THREE.CylinderGeometry(0.055, 0.09, 3.8, 10);
         barrelGeo.rotateX(Math.PI / 2);
         const barrelMesh = new THREE.Mesh(barrelGeo, cannonMat);
-        barrelMesh.position.set(cfg.side * wingSpan, 0, -2.4);
+        barrelMesh.position.set(cfg.side * wingSpan, 0, -2.55);
         wingPivot.add(barrelMesh);
 
-        const tipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), tipGlowMat);
-        tipMesh.position.set(cfg.side * wingSpan, 0, -4.1);
+        // Flared 4-prong muzzle brake forks at cannon tip
+        for (let p = 0; p < 4; p++) {
+            const ang = (p * Math.PI) / 2 + Math.PI / 4;
+            const prong = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.38), darkHullMat);
+            prong.position.set(
+                cfg.side * wingSpan + Math.cos(ang) * 0.11,
+                Math.sin(ang) * 0.11,
+                -4.35
+            );
+            prong.rotation.z = ang;
+            wingPivot.add(prong);
+        }
+
+        const tipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), tipGlowMat);
+        tipMesh.position.set(cfg.side * wingSpan, 0, -4.52);
         wingPivot.add(tipMesh);
 
         xwing.add(wingPivot);
@@ -557,65 +760,195 @@ function buildSingleXWingMesh(stripeHex = 0xd32f2f, trackGlows = false) {
     return xwing;
 }
 
-function createXWingCockpitModels() {
-    const xwing = buildSingleXWingMesh(0xd32f2f, true);
-    // Place the X-Wing slightly below and in front of the camera so the full ship is clearly visible
-    xwing.position.set(0, -1.55, 2.2);
+function buildPilotGlovedHand(isRight = true) {
+    const handGroup = new THREE.Group();
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xe65100, roughness: 0.72, metalness: 0.08 }); // Iconic Rebel Orange Flight Suit!
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55 });
+    const gloveMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65, metalness: 0.1 });
+    const gripDarkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
 
-    // Blue Jet Stream Around the Spaceship (סילון כחול מסביב לחללית — visible during 3-second SHIFT evasion!)
+    // Forearm in Orange Rebel Flight Suit
+    const armGeo = new THREE.CylinderGeometry(0.075, 0.095, 0.58, 12);
+    armGeo.rotateX(Math.PI / 2);
+    const armMesh = new THREE.Mesh(armGeo, sleeveMat);
+    armMesh.position.set(isRight ? 0.06 : -0.06, -0.08, 0.32);
+    armMesh.rotation.y = isRight ? 0.18 : -0.18;
+    armMesh.rotation.x = 0.2;
+    handGroup.add(armMesh);
+
+    // White Wrist Cuff
+    const cuffGeo = new THREE.CylinderGeometry(0.072, 0.078, 0.08, 12);
+    cuffGeo.rotateX(Math.PI / 2);
+    const cuffMesh = new THREE.Mesh(cuffGeo, cuffMat);
+    cuffMesh.position.set(0, -0.01, 0.06);
+    handGroup.add(cuffMesh);
+
+    // Gloved Palm
+    const palmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.085, 0.14), gloveMat);
+    palmMesh.position.set(0, 0, -0.03);
+    handGroup.add(palmMesh);
+
+    // Curled Fingers + Thumb
+    for (let f = 0; f < 4; f++) {
+        const fx = -0.045 + f * 0.03;
+        const finger = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.055, 0.07), gloveMat);
+        finger.position.set(fx, -0.015, -0.11);
+        finger.rotation.x = 0.55;
+        handGroup.add(finger);
+    }
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.075), gripDarkMat);
+    thumb.position.set(isRight ? -0.075 : 0.075, 0.01, -0.04);
+    thumb.rotation.y = isRight ? 0.4 : -0.4;
+    handGroup.add(thumb);
+
+    return handGroup;
+}
+
+function buildFirstPersonCockpitInterior() {
+    const cockpit = new THREE.Group();
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b222c, roughness: 0.65, metalness: 0.55 });
+    const consoleMat = new THREE.MeshStandardMaterial({ color: 0x26303d, roughness: 0.6, metalness: 0.45 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.75 });
+
+    // 1. Armored Windscreen Canopy Frame Struts framing the trench view
+    const leftStrut = new THREE.Mesh(new THREE.BoxGeometry(0.075, 1.55, 0.09), frameMat);
+    leftStrut.position.set(-1.12, 0.08, 8.95);
+    leftStrut.rotation.z = -0.22;
+    cockpit.add(leftStrut);
+
+    const rightStrut = new THREE.Mesh(new THREE.BoxGeometry(0.075, 1.55, 0.09), frameMat);
+    rightStrut.position.set(1.12, 0.08, 8.95);
+    rightStrut.rotation.z = 0.22;
+    cockpit.add(rightStrut);
+
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.065, 0.09), frameMat);
+    topBar.position.set(0, 0.79, 8.95);
+    cockpit.add(topBar);
+
+    // 2. Lower Cockpit Glare Shield & Instrument Dashboard
+    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.42, 0.85), frameMat);
+    dashBase.position.set(0, -0.78, 9.05);
+    dashBase.rotation.x = 0.14;
+    cockpit.add(dashBase);
+
+    const dashRim = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.055, 0.12), consoleMat);
+    dashRim.position.set(0, -0.55, 8.68);
+    cockpit.add(dashRim);
+
+    // Glowing mini targeting display & indicator LEDs on the center dash
+    const miniScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.42, 0.16),
+        new THREE.MeshBasicMaterial({ color: 0x0b2a1a })
+    );
+    miniScreen.position.set(0, -0.56, 8.75);
+    miniScreen.rotation.x = -0.35;
+    cockpit.add(miniScreen);
+
+    // 3. Interactive Glowing Console Switches (Left Pilot Hand reaches to press these!)
+    const switchSpecs = [
+        { key: 'SHIFT',  x: -0.44, y: -0.54, z: 8.84, color: 0x00b0ff }, // Blue Evade Boost Lever
+        { key: 'CTRL',   x: -0.26, y: -0.53, z: 8.80, color: 0x76ff03 }, // Atomic Homing Missile Switch
+        { key: 'ALT',    x: -0.09, y: -0.53, z: 8.79, color: 0xffab00 }, // Allied X-Wing Wingmen Comms
+        { key: 'TAB',    x:  0.09, y: -0.53, z: 8.79, color: 0x40c4ff }, // Millennium Falcon Comms
+        { key: 'ENTER',  x:  0.26, y: -0.53, z: 8.80, color: 0x00e676 }  // Proton Bomb Launch Button!
+    ];
+    switchSpecs.forEach(sw => {
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.11), consoleMat);
+        housing.position.set(sw.x, sw.y - 0.02, sw.z);
+        cockpit.add(housing);
+
+        const btnMat = new THREE.MeshBasicMaterial({ color: sw.color });
+        const btn = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.045, 0.075), btnMat);
+        btn.position.set(sw.x, sw.y + 0.015, sw.z);
+        cockpit.add(btn);
+        cockpitAnim.switches[sw.key] = { mesh: btn, baseColor: sw.color, pos: new THREE.Vector3(sw.x, sw.y + 0.07, sw.z + 0.06) };
+    });
+
+    // 4. Left Side Throttle Quadrant & Moving Throttle Lever (W / S)
+    const throttleTrack = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.36), consoleMat);
+    throttleTrack.position.set(-0.66, -0.60, 9.10);
+    cockpit.add(throttleTrack);
+
+    const throttlePivot = new THREE.Group();
+    throttlePivot.position.set(-0.66, -0.58, 9.12);
+    const throttleStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.22, 8), metalMat);
+    throttleStem.position.y = 0.10;
+    const throttleHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.14, 10), frameMat);
+    throttleHandle.rotation.z = Math.PI / 2;
+    throttleHandle.position.y = 0.20;
+    throttlePivot.add(throttleStem, throttleHandle);
+    cockpit.add(throttlePivot);
+    cockpitAnim.throttleLeverPivot = throttlePivot;
+
+    // 5. Right Side Flight Control Stick / Joystick (Moves with Arrows/Joystick & Trigger Pulses on Space!)
+    const stickPivot = new THREE.Group();
+    stickPivot.position.set(0.56, -0.68, 9.14);
+
+    const stickShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.34, 10), frameMat);
+    stickShaft.position.y = 0.16;
+    const stickGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.034, 0.14, 10), consoleMat);
+    stickGrip.position.y = 0.29;
+    const triggerMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
+    const triggerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.045, 0.05), triggerMat);
+    triggerMesh.position.set(0, 0.31, -0.045);
+    stickPivot.add(stickShaft, stickGrip, triggerMesh);
+    cockpit.add(stickPivot);
+
+    cockpitAnim.flightStickPivot = stickPivot;
+    cockpitAnim.fireTriggerMesh = triggerMesh;
+
+    // 6. Animated 3D Pilot Hands (Right hand grips Flight Stick; Left hand operates Throttle & Console Switches!)
+    const rightHand = buildPilotGlovedHand(true);
+    rightHand.position.set(0.01, 0.27, 0.05);
+    stickPivot.add(rightHand);
+    cockpitAnim.rightHand = rightHand;
+
+    const leftHand = buildPilotGlovedHand(false);
+    leftHand.position.set(-0.66, -0.35, 9.16);
+    cockpit.add(leftHand);
+    cockpitAnim.leftHand = leftHand;
+
+    return cockpit;
+}
+
+function createXWingCockpitModels() {
+    // Player's X-Wing positioned so the camera (at z=10) sits directly inside the cockpit looking over the nose!
+    const xwing = buildSingleXWingMesh(0xa82824, true, true);
+    xwing.position.set(0, -0.58, 10.65);
+
+    // Blue Jet Stream Around the Spaceship (סילון כחול מסביב לחללית — visible around the nose & wings during 3-second SHIFT evasion!)
     const jetStreamGroup = new THREE.Group();
     const jetOuterMat = new THREE.MeshBasicMaterial({
         color: 0x00b0ff,
         transparent: true,
-        opacity: 0.78
+        opacity: 0.72
     });
     const jetInnerMat = new THREE.MeshBasicMaterial({
         color: 0x80d8ff,
         transparent: true,
-        opacity: 0.92
+        opacity: 0.88
     });
     const jetStreakMat = new THREE.MeshBasicMaterial({
         color: 0x2979ff,
         transparent: true,
-        opacity: 0.72
+        opacity: 0.68
     });
 
-    // 1. 4 Long Blue Jet Flame Plumes shooting backward (+Z) from the 4 X-Wing Engines
-    const jetEngineOffsets = [
-        { x: -1.15, y: 0.58 },
-        { x: 1.15,  y: 0.58 },
-        { x: -1.15, y: -0.58 },
-        { x: 1.15,  y: -0.58 }
-    ];
-    jetEngineOffsets.forEach(off => {
-        const outerPlumeGeo = new THREE.ConeGeometry(0.42, 5.2, 14);
-        outerPlumeGeo.rotateX(Math.PI / 2); // Tip points backward (+Z)
-        const outerPlume = new THREE.Mesh(outerPlumeGeo, jetOuterMat);
-        outerPlume.position.set(off.x, off.y, 4.3);
-        jetStreamGroup.add(outerPlume);
-
-        const innerCoreGeo = new THREE.ConeGeometry(0.22, 3.6, 12);
-        innerCoreGeo.rotateX(Math.PI / 2);
-        const innerCore = new THREE.Mesh(innerCoreGeo, jetInnerMat);
-        innerCore.position.set(off.x, off.y, 3.6);
-        jetStreamGroup.add(innerCore);
-    });
-
-    // 2. 8 Aerodynamic Blue Jet Slipstream Streaks tightly hugging the fuselage & wings
-    for (let i = 0; i < 8; i++) {
-        const angle = (i / 8) * Math.PI * 2;
-        const rx = Math.cos(angle) * 2.1;
-        const ry = Math.sin(angle) * 1.15;
-        const streakGeo = new THREE.CylinderGeometry(0.04, 0.16, 8.8, 8);
+    // Aerodynamic Blue Jet Slipstream Streaks streaking past the cockpit & nose
+    for (let i = 0; i < 10; i++) {
+        const angle = (i / 10) * Math.PI * 2;
+        const rx = Math.cos(angle) * 2.4;
+        const ry = Math.sin(angle) * 1.45;
+        const streakGeo = new THREE.CylinderGeometry(0.04, 0.14, 10.5, 8);
         streakGeo.rotateX(Math.PI / 2);
         const streak = new THREE.Mesh(streakGeo, i % 2 === 0 ? jetOuterMat : jetStreakMat);
-        streak.position.set(rx, ry, -1.2);
+        streak.position.set(rx, ry, -4.5);
         jetStreamGroup.add(streak);
     }
 
-    // 3. 2 Sleek Blue Jet Vortex Rings hugging the nose & fuselage
-    [-3.5, 0.2].forEach(zPos => {
-        const ringGeo = new THREE.TorusGeometry(1.75, 0.06, 10, 24);
+    // Blue Jet Vortex Rings ahead of the nose
+    [-6.2, -3.4].forEach(zPos => {
+        const ringGeo = new THREE.TorusGeometry(1.85, 0.055, 10, 24);
         const ring = new THREE.Mesh(ringGeo, jetInnerMat);
         ring.position.set(0, 0, zPos);
         jetStreamGroup.add(ring);
@@ -624,16 +957,20 @@ function createXWingCockpitModels() {
     jetStreamGroup.visible = false;
     xwing.add(jetStreamGroup);
 
-    shipGroup.userData = { xwing, auraMesh: jetStreamGroup };
+    // First-Person 3D Cockpit Interior with Animated Pilot Hands
+    const cockpitInterior = buildFirstPersonCockpitInterior();
+    shipGroup.add(cockpitInterior);
+
+    shipGroup.userData = { xwing, cockpitInterior, auraMesh: jetStreamGroup };
     shipGroup.add(xwing);
 
-    // Build 2 Allied X-Wing Wingmen (summoned via ALT for 10 seconds!)
-    wingmanLeftGroup = buildSingleXWingMesh(0x2979ff, false);
+    // Build 2 Allied X-Wing Wingmen (summoned via ALT for 10 seconds!) using the upgraded Image-1 X-Wing model
+    wingmanLeftGroup = buildSingleXWingMesh(0x2979ff, false, false);
     wingmanLeftGroup.scale.set(0.68, 0.68, 0.68);
     wingmanLeftGroup.visible = false;
     scene.add(wingmanLeftGroup);
 
-    wingmanRightGroup = buildSingleXWingMesh(0xffab00, false);
+    wingmanRightGroup = buildSingleXWingMesh(0xffab00, false, false);
     wingmanRightGroup.scale.set(0.68, 0.68, 0.68);
     wingmanRightGroup.visible = false;
     scene.add(wingmanRightGroup);
@@ -644,21 +981,21 @@ createXWingCockpitModels();
 let starGeo, starSystem;
 function createStarfield() {
     starGeo = new THREE.BufferGeometry();
-    const count = 1200;
+    const count = 1400;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-        positions[i * 3] = (Math.random() - 0.5) * 500;
-        positions[i * 3 + 1] = (Math.random() - 0.2) * 350;
-        positions[i * 3 + 2] = -Math.random() * 500;
+        positions[i * 3] = (Math.random() - 0.5) * 520;
+        positions[i * 3 + 1] = 24 + Math.random() * 320; // Crisp starry sky directly above the open trench (Image 4!)
+        positions[i * 3 + 2] = -Math.random() * 520;
     }
     starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.3, transparent: true, opacity: 0.85 });
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.4, transparent: true, opacity: 0.92 });
     starSystem = new THREE.Points(starGeo, starMat);
     scene.add(starSystem);
 }
 createStarfield();
 
-// --- Build Death Star Trench Segments ---
+// --- Build Movie-Accurate Death Star Trench Segments (Image 4 Look, Exact Same Width/Height/Length!) ---
 const TRENCH_WIDTH = 42;
 const TRENCH_HEIGHT = 28;
 const TRENCH_FLOOR_Y = -10;
@@ -666,16 +1003,23 @@ const SEGMENT_LENGTH = 25;
 const NUM_SEGMENTS = 18;
 
 const wallMat = new THREE.MeshStandardMaterial({
-    color: 0x37474f,
-    roughness: 0.75,
-    metalness: 0.35
+    map: deathStarGreebleTex,
+    color: 0xb0b8c2,
+    roughness: 0.78,
+    metalness: 0.38
 });
 const panelMat = new THREE.MeshStandardMaterial({
-    color: 0x546e7a,
-    roughness: 0.6,
-    metalness: 0.45
+    map: deathStarGreebleTex,
+    color: 0x8f98a3,
+    roughness: 0.68,
+    metalness: 0.48
 });
-const neonStripMat = new THREE.MeshBasicMaterial({ color: 0x29b6f6 });
+const darkGreebleMat = new THREE.MeshStandardMaterial({
+    color: 0x3b424c,
+    roughness: 0.75,
+    metalness: 0.52
+});
+const floorStreakMat = new THREE.MeshBasicMaterial({ color: 0xd7dde6 });
 
 function createTrenchSegment(zPos) {
     const seg = new THREE.Group();
@@ -683,38 +1027,59 @@ function createTrenchSegment(zPos) {
 
     const wallCenterY = TRENCH_FLOOR_Y + TRENCH_HEIGHT / 2;
 
-    // Floor
-    const floorGeo = new THREE.BoxGeometry(TRENCH_WIDTH, 1.5, SEGMENT_LENGTH - 0.3);
+    // Textured Industrial Floor
+    const floorGeo = new THREE.BoxGeometry(TRENCH_WIDTH, 1.5, SEGMENT_LENGTH - 0.15);
     const floor = new THREE.Mesh(floorGeo, wallMat);
     floor.position.set(0, TRENCH_FLOOR_Y, 0);
     seg.add(floor);
 
-    // Left Wall
-    const wallGeo = new THREE.BoxGeometry(2, TRENCH_HEIGHT, SEGMENT_LENGTH - 0.3);
+    // Longitudinal Trench Floor Conduits & High-Speed Motion Lines (Image 4 floor detail!)
+    [-12, -5.5, 0, 5.5, 12].forEach(fx => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, SEGMENT_LENGTH - 0.4), darkGreebleMat);
+        rail.position.set(fx, TRENCH_FLOOR_Y + 0.85, 0);
+        seg.add(rail);
+    });
+    [-8.5, 8.5].forEach(sx => {
+        const streak = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 7.5), floorStreakMat);
+        streak.position.set(sx, TRENCH_FLOOR_Y + 0.78, (Math.random() - 0.5) * 10);
+        seg.add(streak);
+    });
+
+    // Left Wall (in deep cinematic shadow from right-facing key light)
+    const wallGeo = new THREE.BoxGeometry(2.2, TRENCH_HEIGHT, SEGMENT_LENGTH - 0.15);
     const leftWall = new THREE.Mesh(wallGeo, wallMat);
     leftWall.position.set(-TRENCH_WIDTH / 2, wallCenterY, 0);
     seg.add(leftWall);
 
-    // Right Wall
+    // Right Wall (brightly lit like Image 4!)
     const rightWall = new THREE.Mesh(wallGeo, wallMat);
     rightWall.position.set(TRENCH_WIDTH / 2, wallCenterY, 0);
     seg.add(rightWall);
 
-    // Structural ribs & guide lights
+    // Rich 3D Industrial Greebles, Buttresses, Pipes & Recessed Bays along both trench walls
     for (let side of [-1, 1]) {
-        const ribGeo = new THREE.BoxGeometry(1.4, TRENCH_HEIGHT - 2, 3.2);
-        const rib = new THREE.Mesh(ribGeo, panelMat);
-        rib.position.set(side * (TRENCH_WIDTH / 2 - 1.2), wallCenterY, 0);
+        const innerX = side * (TRENCH_WIDTH / 2 - 1.35);
+
+        // Tall structural vertical buttress
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(1.6, TRENCH_HEIGHT - 0.5, 3.6), panelMat);
+        rib.position.set(innerX, wallCenterY, -6);
         seg.add(rib);
 
-        const lightGeo = new THREE.BoxGeometry(0.25, 0.35, SEGMENT_LENGTH - 2);
-        const lightStrip = new THREE.Mesh(lightGeo, neonStripMat);
-        lightStrip.position.set(side * (TRENCH_WIDTH / 2 - 1.15), -3, 0);
-        seg.add(lightStrip);
+        // Stepped industrial armor modules & machinery boxes (Image 4 silhouette!)
+        const upperBlock = new THREE.Mesh(new THREE.BoxGeometry(2.1, 7.5, 8.5), panelMat);
+        upperBlock.position.set(innerX, wallCenterY + 6.5, 4.5);
+        seg.add(upperBlock);
 
-        const upperLightStrip = new THREE.Mesh(lightGeo, neonStripMat);
-        upperLightStrip.position.set(side * (TRENCH_WIDTH / 2 - 1.15), 8, 0);
-        seg.add(upperLightStrip);
+        const lowerBlock = new THREE.Mesh(new THREE.BoxGeometry(1.8, 6.2, 7.2), darkGreebleMat);
+        lowerBlock.position.set(innerX, wallCenterY - 6.8, 3.0);
+        seg.add(lowerBlock);
+
+        // Horizontal conduit pipes running down the trench
+        [-2.5, 4.2, 11.5].forEach(py => {
+            const pipe = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.75, SEGMENT_LENGTH - 0.5), darkGreebleMat);
+            pipe.position.set(side * (TRENCH_WIDTH / 2 - 1.25), py, 0);
+            seg.add(pipe);
+        });
     }
 
     scene.add(seg);
@@ -1013,58 +1378,49 @@ function createBentWingSection(frameMat, panelMat, sideSign, hasDaggers = false)
 
 function createMovieTIEFighter(tier = 1) {
     const tieGroup = new THREE.Group();
-    const cfg = ENEMY_TIERS[tier] || ENEMY_TIERS[1];
+    const isVader = tier === 4;
 
+    // Image 2: Classic blue-grey TIE/ln Fighter for all regular enemies; Image 3: Metallic silver-grey TIE Advanced x1 for Darth Vader!
     const hullMat = new THREE.MeshStandardMaterial({
-        color: cfg.hullColor,
-        metalness: 0.68,
-        roughness: 0.32
+        color: isVader ? 0xb4bec8 : 0x90a4b8,
+        metalness: isVader ? 0.62 : 0.48,
+        roughness: isVader ? 0.36 : 0.44
+    });
+    const darkDetailMat = new THREE.MeshStandardMaterial({
+        color: 0x2a313a,
+        metalness: 0.55,
+        roughness: 0.6
     });
     const darkPanelMat = new THREE.MeshStandardMaterial({
-        color: 0x0d131a,
-        metalness: 0.3,
-        roughness: 0.8
+        map: tieSolarTex,
+        color: 0x22272f,
+        metalness: 0.35,
+        roughness: 0.72
     });
-    const glassMat = new THREE.MeshBasicMaterial({ color: tier === 4 ? 0x2a050d : 0x070a0f });
+    const glassMat = new THREE.MeshBasicMaterial({ color: 0x090c11 });
 
-    // 1. Central Cockpit Pod (Double-Pod for Tier 3 TIE Bomber!)
-    if (tier === 3) {
-        // Twin side-by-side armored pods for the TIE Bomber
-        [-0.95, 0.95].forEach(px => {
-            const podGeo = new THREE.CylinderGeometry(1.05, 1.05, 3.2, 16);
-            podGeo.rotateX(Math.PI / 2);
-            const pod = new THREE.Mesh(podGeo, hullMat);
-            pod.position.x = px;
-            tieGroup.add(pod);
+    // 1. Central Spherical Cockpit Pod
+    const podGeo = new THREE.SphereGeometry(isVader ? 1.38 : 1.32, 22, 22);
+    const pod = new THREE.Mesh(podGeo, hullMat);
+    tieGroup.add(pod);
 
-            const capGeo = new THREE.SphereGeometry(1.05, 16, 12);
-            const cap = new THREE.Mesh(capGeo, hullMat);
-            cap.position.set(px, 0, 1.2);
-            tieGroup.add(cap);
-        });
-    } else {
-        const podGeo = new THREE.SphereGeometry(1.32, 20, 20);
-        const pod = new THREE.Mesh(podGeo, hullMat);
-        tieGroup.add(pod);
-    }
-
-    // Rear hyperdrive casing for Tier 4 (Darth Vader TIE Advanced x1)
-    if (tier === 4) {
-        const rearGeo = new THREE.BoxGeometry(2.3, 1.35, 1.9);
+    // Rear hyperdrive block & wider armored wing pylons for Darth Vader (Image 3)
+    if (isVader) {
+        const rearGeo = new THREE.BoxGeometry(2.5, 1.45, 2.2);
         const rearHull = new THREE.Mesh(rearGeo, hullMat);
-        rearHull.position.z = -1.1;
+        rearHull.position.z = -1.15;
         tieGroup.add(rearHull);
     }
 
-    // 2. Iconic Octagonal Spoked Front Viewport ("Spiderweb Window")
+    // 2. Iconic Circular Octagonal Spoked Front Viewport ("Spiderweb Window" — Images 2 & 3)
     const viewportGroup = new THREE.Group();
-    viewportGroup.position.set(tier === 3 ? -0.95 : 0, 0, tier === 3 ? 2.22 : 1.28);
+    viewportGroup.position.set(0, 0, isVader ? 1.33 : 1.28);
 
-    const glassGeo = new THREE.CircleGeometry(0.78, 8);
+    const glassGeo = new THREE.CircleGeometry(0.82, 8);
     const glass = new THREE.Mesh(glassGeo, glassMat);
     viewportGroup.add(glass);
 
-    const outerFrameGeo = new THREE.RingGeometry(0.72, 0.86, 8);
+    const outerFrameGeo = new THREE.RingGeometry(0.75, 0.90, 8);
     const outerFrame = new THREE.Mesh(outerFrameGeo, hullMat);
     outerFrame.position.z = 0.02;
     viewportGroup.add(outerFrame);
@@ -1075,7 +1431,7 @@ function createMovieTIEFighter(tier = 1) {
     viewportGroup.add(innerFrame);
 
     for (let i = 0; i < 4; i++) {
-        const spokeGeo = new THREE.BoxGeometry(1.52, 0.07, 0.04);
+        const spokeGeo = new THREE.BoxGeometry(1.56, 0.075, 0.04);
         const spoke = new THREE.Mesh(spokeGeo, hullMat);
         spoke.rotation.z = (i * Math.PI) / 4;
         spoke.position.z = 0.025;
@@ -1087,11 +1443,11 @@ function createMovieTIEFighter(tier = 1) {
     const hatchGeo = new THREE.TorusGeometry(0.55, 0.09, 8, 12);
     hatchGeo.rotateX(Math.PI / 2);
     const hatch = new THREE.Mesh(hatchGeo, hullMat);
-    hatch.position.set(tier === 3 ? -0.95 : 0, 1.25, 0);
+    hatch.position.set(0, isVader ? 1.32 : 1.25, 0);
     tieGroup.add(hatch);
 
-    // 4. Chin Laser Cannons
-    const cannonMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
+    // 4. Twin Lower Chin Laser Cannons
+    const cannonMat = new THREE.MeshBasicMaterial({ color: isVader ? 0x00e676 : 0xff1744 });
     [-0.42, 0.42].forEach(cx => {
         const barrelGeo = new THREE.CylinderGeometry(0.09, 0.12, 0.7, 8);
         barrelGeo.rotateX(Math.PI / 2);
@@ -1104,27 +1460,40 @@ function createMovieTIEFighter(tier = 1) {
         tieGroup.add(tip);
     });
 
-    // 5. Horizontal Wing Pylons / Struts with Conical Collars
-    const wingSpanX = tier === 3 ? 3.25 : tier >= 2 ? 2.65 : 2.55;
-    const mainStrutGeo = new THREE.CylinderGeometry(0.26, 0.26, wingSpanX * 2, 12);
-    mainStrutGeo.rotateZ(Math.PI / 2);
-    const mainStrut = new THREE.Mesh(mainStrutGeo, hullMat);
-    tieGroup.add(mainStrut);
+    // 5. Horizontal Wing Pylons / Struts
+    const wingSpanX = isVader ? 2.95 : 2.65;
+    if (isVader) {
+        // Wide tapered armored wing pylons with dark side vent bays (matching Image 3!)
+        [-1, 1].forEach(side => {
+            const pylon = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.92, 1.55), hullMat);
+            pylon.position.set(side * 1.95, 0, -0.05);
+            tieGroup.add(pylon);
 
-    [-1, 1].forEach(side => {
-        const collarGeo = new THREE.CylinderGeometry(0.58, 0.34, 0.85, 10);
-        collarGeo.rotateZ((side * Math.PI) / 2);
-        const collar = new THREE.Mesh(collarGeo, hullMat);
-        collar.position.x = side * (tier === 3 ? 2.1 : 1.45);
-        tieGroup.add(collar);
-    });
+            const vent = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.34, 0.12), darkDetailMat);
+            vent.position.set(side * 1.95, 0, 0.74);
+            tieGroup.add(vent);
+        });
+    } else {
+        // Classic tapered TIE/ln cylindrical pylons (matching Image 2!)
+        const mainStrutGeo = new THREE.CylinderGeometry(0.28, 0.28, wingSpanX * 2, 12);
+        mainStrutGeo.rotateZ(Math.PI / 2);
+        const mainStrut = new THREE.Mesh(mainStrutGeo, hullMat);
+        tieGroup.add(mainStrut);
 
-    // 6. Left & Right Solar Array Wings based on Tier!
-    if (tier >= 2) {
-        const hasDaggers = tier === 2;
-        const leftWing = createBentWingSection(hullMat, darkPanelMat, -1, hasDaggers);
+        [-1, 1].forEach(side => {
+            const collarGeo = new THREE.CylinderGeometry(0.62, 0.36, 0.95, 10);
+            collarGeo.rotateZ((side * Math.PI) / 2);
+            const collar = new THREE.Mesh(collarGeo, hullMat);
+            collar.position.x = side * 1.48;
+            tieGroup.add(collar);
+        });
+    }
+
+    // 6. Left & Right Solar Array Wings: Darth Vader ONLY gets bent wings (Image 3); ALL other enemies get flat hexagonal wings (Image 2)!
+    if (isVader) {
+        const leftWing = createBentWingSection(hullMat, darkPanelMat, -1, false);
         leftWing.position.x = -wingSpanX;
-        const rightWing = createBentWingSection(hullMat, darkPanelMat, 1, hasDaggers);
+        const rightWing = createBentWingSection(hullMat, darkPanelMat, 1, false);
         rightWing.position.x = wingSpanX;
         tieGroup.add(leftWing, rightWing);
     } else {
@@ -1338,6 +1707,7 @@ function firePlayerWeapon() {
     state.lastFireTime = now;
 
     audio.playLaser();
+    cockpitAnim.fireRecoil = 1.0;
 
     const dirCfg = DIRECTIONS[state.currentDir];
     let targetX = state.shipX + dirCfg.aimOffset.x * 0.85;
@@ -1371,12 +1741,12 @@ function firePlayerWeapon() {
 
     const targetVec = new THREE.Vector3(targetX, targetY, targetZ);
 
-    // Spawn from the 4 X-Wing S-Foil wingtip laser cannons
+    // Spawn from the 4 First-Person X-Wing S-Foil wingtip laser cannons
     const wingOrigins = [
-        new THREE.Vector3(state.shipX - 3.55, state.shipY - 0.35, -1.1),
-        new THREE.Vector3(state.shipX + 3.55, state.shipY - 0.35, -1.1),
-        new THREE.Vector3(state.shipX - 3.55, state.shipY - 2.65, -1.1),
-        new THREE.Vector3(state.shipX + 3.55, state.shipY - 2.65, -1.1)
+        new THREE.Vector3(state.shipX - 3.9, state.shipY + 0.55, 6.2),
+        new THREE.Vector3(state.shipX + 3.9, state.shipY + 0.55, 6.2),
+        new THREE.Vector3(state.shipX - 3.9, state.shipY - 1.75, 6.2),
+        new THREE.Vector3(state.shipX + 3.9, state.shipY - 1.75, 6.2)
     ];
 
     const boltMat = new THREE.MeshBasicMaterial({ color: 0x00e676 });
@@ -1409,6 +1779,7 @@ function summonWingmenXWings() {
     state.wingmenLeft -= 1;
     state.wingmenTimer = 10.0; // Active for 10 full seconds!
     state.wingmenFireTimer = 0.05;
+    triggerPilotHandAction('ALT');
 
     audio.playR2Beep();
     audio.playEvadeWhoosh();
@@ -1570,6 +1941,7 @@ function dropProtonBomb() {
     }
 
     audio.playBombDrop();
+    triggerPilotHandAction('ENTER');
 
     const bombGroup = createBombModel();
     // Spawn right underneath Luke's X-Wing fuselage
@@ -1776,6 +2148,7 @@ function fireHomingMissile() {
     }
 
     audio.playMissileLaunch();
+    triggerPilotHandAction('CTRL');
 
     const missile = createHomingMissileModel();
     missile.position.set(state.shipX, state.shipY - 1.4, 1.8);
@@ -1918,6 +2291,7 @@ function summonMillenniumFalcon() {
     }
 
     audio.playFalconFlyby();
+    triggerPilotHandAction('TAB');
 
     const falconMesh = createMillenniumFalconModel();
     // Start swooping in from above and behind Luke's X-Wing
@@ -1949,6 +2323,7 @@ function activateEvasiveManeuver() {
     state.evadesLeft -= 1;
     state.evadeTimer = 3.0; // Full 3 seconds of dodging every enemy shot!
     audio.playEvadeWhoosh();
+    triggerPilotHandAction('SHIFT');
 
     if (shipGroup.userData.auraMesh) {
         shipGroup.userData.auraMesh.visible = true;
@@ -1962,66 +2337,83 @@ function activateEvasiveManeuver() {
     r2Message.textContent = `⚡ R2-D2: תמרון התחמקות הופעל ל-3 שניות! (נותרו לך עוד ${state.evadesLeft} שימושים ב-SHIFT)`;
 }
 
-// --- Build & Spawn 3D Square Trench Obstacles (Area = 1/4 of Trench Cross-Section) ---
-function spawnBarrier() {
-    // Don't spawn barriers right on top of the Thermal Exhaust Port at the end
-    if (state.distanceToPort < 550) return;
+// --- Build & Spawn 3D Death Star Trench Turbolaser Cannons (תותחי לייזר — Each Hit Deals 5% Shield Damage!) ---
+function spawnTurret() {
+    // Don't spawn turrets right on top of the Thermal Exhaust Port at the end
+    if (state.distanceToPort < 450) return;
 
-    // Exact 1/4 of the trench cross-sectional area while staying a perfect square (~16.65 x 16.65)
-    const innerWidth = TRENCH_WIDTH - 2.4;
-    const squareSize = Math.sqrt((innerWidth * TRENCH_HEIGHT) / 4);
-    const halfSize = squareSize / 2;
+    const mountTypes = ['FLOOR', 'LEFT_WALL', 'RIGHT_WALL'];
+    const mount = mountTypes[Math.floor(Math.random() * mountTypes.length)];
 
-    // Keep the entire square cleanly inside the trench walls & floor
-    const maxOffsetX = innerWidth / 2 - halfSize - 0.5;
-    const minCenterY = TRENCH_FLOOR_Y + 0.75 + halfSize;
-    const maxCenterY = TRENCH_FLOOR_Y + TRENCH_HEIGHT - halfSize - 0.5;
-    const cx = (Math.random() * 2 - 1) * maxOffsetX;
-    const cy = minCenterY + Math.random() * (maxCenterY - minCenterY);
-
-    const barrierGroup = new THREE.Group();
-    const girderMat = new THREE.MeshStandardMaterial({
-        color: 0x37474f,
-        metalness: 0.7,
-        roughness: 0.35,
-        transparent: true,
-        opacity: 0.78
+    const turretGroup = new THREE.Group();
+    const armorMat = new THREE.MeshStandardMaterial({
+        map: deathStarGreebleTex,
+        color: 0x8d97a4,
+        metalness: 0.55,
+        roughness: 0.52
     });
-    const hazardYellowMat = new THREE.MeshBasicMaterial({ color: 0xffea00 });
-    const laserGateMat = new THREE.MeshBasicMaterial({
-        color: 0xff3d00,
-        transparent: true,
-        opacity: 0.82
+    const darkMetalMat = new THREE.MeshStandardMaterial({
+        color: 0x2f3742,
+        metalness: 0.72,
+        roughness: 0.38
     });
+    const tipGlowMat = new THREE.MeshBasicMaterial({ color: 0xff3d00 });
 
-    // Main square armored blast wall
-    const mainSquare = new THREE.Mesh(new THREE.BoxGeometry(squareSize, squareSize, 2.2), girderMat);
-    barrierGroup.add(mainSquare);
+    // 1. Armored Octagonal Turret Tower Base
+    const baseMesh = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.7, 3.6, 8), armorMat);
+    turretGroup.add(baseMesh);
 
-    // Glowing yellow hazard frame around all 4 edges of the square
-    const borderThick = 0.5;
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(squareSize + borderThick, borderThick, 2.5), hazardYellowMat);
-    topBar.position.y = halfSize;
-    const botBar = new THREE.Mesh(new THREE.BoxGeometry(squareSize + borderThick, borderThick, 2.5), hazardYellowMat);
-    botBar.position.y = -halfSize;
-    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(borderThick, squareSize + borderThick, 2.5), hazardYellowMat);
-    leftBar.position.x = -halfSize;
-    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(borderThick, squareSize + borderThick, 2.5), hazardYellowMat);
-    rightBar.position.x = halfSize;
-    barrierGroup.add(topBar, botBar, leftBar, rightBar);
+    // 2. Rotating Turret Head & Twin Turbolaser Barrels (aims toward Luke's X-Wing!)
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0, 2.1, 0);
 
-    // Inner red laser X-warning cross on the square face
-    const diagLen = squareSize * 1.15;
-    const cross1 = new THREE.Mesh(new THREE.BoxGeometry(diagLen, 0.32, 2.65), laserGateMat);
-    cross1.rotation.z = Math.PI / 4;
-    const cross2 = new THREE.Mesh(new THREE.BoxGeometry(diagLen, 0.32, 2.65), laserGateMat);
-    cross2.rotation.z = -Math.PI / 4;
-    barrierGroup.add(cross1, cross2);
+    const headBox = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.7, 2.6), armorMat);
+    headPivot.add(headBox);
 
-    barrierGroup.position.set(cx, cy, -290);
-    barrierGroup.userData = { cx, cy, halfSize };
-    scene.add(barrierGroup);
-    barriers.push(barrierGroup);
+    [-0.58, 0.58].forEach(bx => {
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 4.4, 8).rotateX(Math.PI / 2), darkMetalMat);
+        barrel.position.set(bx, 0.15, 2.4);
+        headPivot.add(barrel);
+
+        const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), tipGlowMat);
+        muzzle.position.set(bx, 0.15, 4.65);
+        headPivot.add(muzzle);
+    });
+    turretGroup.add(headPivot);
+
+    // Subtle Red-Orange Warning Target Ring around the turret
+    const ringGeo = new THREE.RingGeometry(2.8, 3.15, 16);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xff5722, side: THREE.DoubleSide, transparent: true, opacity: 0.65 });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.set(0, 2.1, 0);
+    turretGroup.add(ring);
+
+    // Mount on floor or left/right trench wall
+    let tx = 0;
+    let ty = TRENCH_FLOOR_Y + 2.4;
+    if (mount === 'FLOOR') {
+        tx = (Math.random() - 0.5) * (TRENCH_WIDTH - 10);
+        ty = TRENCH_FLOOR_Y + 2.3;
+    } else if (mount === 'LEFT_WALL') {
+        tx = -(TRENCH_WIDTH / 2 - 2.4);
+        ty = -2 + Math.random() * 14;
+        turretGroup.rotation.z = -Math.PI / 2;
+    } else {
+        tx = TRENCH_WIDTH / 2 - 2.4;
+        ty = -2 + Math.random() * 14;
+        turretGroup.rotation.z = Math.PI / 2;
+    }
+
+    turretGroup.position.set(tx, ty, -290);
+    turretGroup.userData = {
+        mount,
+        headPivot,
+        hp: 3,
+        fireTimer: 0.55 + Math.random() * 0.5
+    };
+
+    scene.add(turretGroup);
+    turrets.push(turretGroup);
 }
 
 // --- Create 3D Explosion Particles ---
@@ -2185,10 +2577,13 @@ function startGame() {
     homingMissiles.length = 0;
     falconBeams.forEach(fb => scene.remove(fb.mesh));
     falconBeams.length = 0;
-    barriers.forEach(b => scene.remove(b));
-    barriers.length = 0;
+    turrets.forEach(t => scene.remove(t));
+    turrets.length = 0;
     particles.forEach(p => scene.remove(p));
     particles.length = 0;
+    cockpitAnim.leftAction = null;
+    cockpitAnim.leftActionTimer = 0;
+    cockpitAnim.fireRecoil = 0;
 
     deathStarGroup.visible = true;
     exhaustPortGroup.visible = true;
@@ -2677,14 +3072,76 @@ function animate(now) {
 
         shipGroup.position.x = camera.position.x;
         shipGroup.position.y = camera.position.y;
-        shipGroup.rotation.z = camera.rotation.z * 1.25;
-        shipGroup.rotation.x = camera.rotation.x * 1.25;
+        shipGroup.rotation.z = camera.rotation.z * 1.1;
+        shipGroup.rotation.x = camera.rotation.x * 1.1;
+
+        cockpitLight.position.set(camera.position.x, camera.position.y + 0.4, 9.4);
+
+        // 2a. Animate 3D Pilot Hands & Cockpit Controls in Response to Player Input!
+        if (cockpitAnim.flightStickPivot) {
+            const targetStickX = -moveY * 0.28 + cockpitAnim.fireRecoil * 0.08;
+            const targetStickZ = -moveX * 0.34;
+            cockpitAnim.flightStickPivot.rotation.x += (targetStickX - cockpitAnim.flightStickPivot.rotation.x) * 14 * dt;
+            cockpitAnim.flightStickPivot.rotation.z += (targetStickZ - cockpitAnim.flightStickPivot.rotation.z) * 14 * dt;
+        }
+        if (cockpitAnim.fireRecoil > 0) {
+            cockpitAnim.fireRecoil = Math.max(0, cockpitAnim.fireRecoil - 7.5 * dt);
+        }
+        if (cockpitAnim.fireTriggerMesh) {
+            cockpitAnim.fireTriggerMesh.material.color.setHex(
+                cockpitAnim.fireRecoil > 0.2 ? 0x00e676 : 0xff1744
+            );
+        }
+
+        // Throttle Lever moves forward/back with ship speed (W / S)
+        const throttleAngle = 0.42 - speedRatio * 0.84;
+        if (cockpitAnim.throttleLeverPivot) {
+            cockpitAnim.throttleLeverPivot.rotation.x += (throttleAngle - cockpitAnim.throttleLeverPivot.rotation.x) * 12 * dt;
+        }
+
+        // Left Pilot Hand rests on throttle OR reaches smoothly to press the exact console switch!
+        if (cockpitAnim.leftHand) {
+            const restX = -0.66;
+            const restY = -0.36;
+            const restZ = 9.16 - (speedRatio - 0.5) * 0.14;
+
+            let targetLX = restX;
+            let targetLY = restY;
+            let targetLZ = restZ;
+
+            if (cockpitAnim.leftActionTimer > 0 && cockpitAnim.leftAction && cockpitAnim.switches[cockpitAnim.leftAction]) {
+                cockpitAnim.leftActionTimer = Math.max(0, cockpitAnim.leftActionTimer - dt);
+                const sw = cockpitAnim.switches[cockpitAnim.leftAction];
+                targetLX = sw.pos.x;
+                targetLY = sw.pos.y;
+                targetLZ = sw.pos.z;
+                // Highlight the pressed switch LED brightly while the hand presses it
+                sw.mesh.material.color.setHex(0xffffff);
+                sw.mesh.position.y = sw.pos.y - 0.068;
+            } else {
+                // Restore switch LEDs & pulse ENTER button when Exhaust Port is locked
+                Object.keys(cockpitAnim.switches).forEach(k => {
+                    const sw = cockpitAnim.switches[k];
+                    if (k === 'ENTER' && state.portInRange) {
+                        sw.mesh.material.color.setHex(Math.sin(now * 0.015) > 0 ? 0xffffff : 0x00e676);
+                    } else {
+                        sw.mesh.material.color.setHex(sw.baseColor);
+                    }
+                    sw.mesh.position.y = sw.pos.y - 0.055;
+                });
+            }
+
+            cockpitAnim.leftHand.position.x += (targetLX - cockpitAnim.leftHand.position.x) * 16 * dt;
+            cockpitAnim.leftHand.position.y += (targetLY - cockpitAnim.leftHand.position.y) * 16 * dt;
+            cockpitAnim.leftHand.position.z += (targetLZ - cockpitAnim.leftHand.position.z) * 16 * dt;
+        }
 
         // 2b. Update 3-Second Laser Evasion Maneuver (SHIFT Key — Blue Jet Stream Around Ship!)
         if (state.evadeTimer > 0) {
             state.evadeTimer = Math.max(0, state.evadeTimer - dt);
             if (shipGroup.userData.xwing) {
-                shipGroup.userData.xwing.rotation.z += 11.5 * dt;
+                // Smooth cinematic evasion bank in first-person cockpit view
+                shipGroup.userData.xwing.rotation.z = Math.sin(now * 0.014) * 0.22;
             }
             if (shipGroup.userData.auraMesh) {
                 shipGroup.userData.auraMesh.visible = true;
@@ -2799,46 +3256,59 @@ function animate(now) {
         }
         starGeo.attributes.position.needsUpdate = true;
 
-        // 3b. Spawn & Update Trench Barriers / Obstacles (מחסומים)
+        // 3b. Spawn & Update Death Star Trench Turbolaser Cannons (תותחי לייזר — Each Shot Deals 5% Shield Damage!)
         if (!state.explodingDeathStar && !state.bombInFlight) {
             barrierTimer += dt;
-            if (barrierTimer >= 2.35) {
+            if (barrierTimer >= 1.9) {
                 barrierTimer = 0;
-                spawnBarrier();
+                spawnTurret();
             }
         }
 
-        for (let i = barriers.length - 1; i >= 0; i--) {
-            const barrier = barriers[i];
-            barrier.position.z += worldScrollSpeed * dt;
+        for (let i = turrets.length - 1; i >= 0; i--) {
+            const turret = turrets[i];
+            const tu = turret.userData;
+            turret.position.z += worldScrollSpeed * dt;
 
-            // Check collision when square barrier passes through Luke's X-Wing Z zone (-1.8 to +3.5)
-            if (!barrier.userData.hitChecked && barrier.position.z > -1.8 && barrier.position.z < 3.5) {
-                const { cx, cy, halfSize } = barrier.userData;
-                const shipCenterY = state.shipY - 1.2;
-                const hitBarrier =
-                    Math.abs(state.shipX - cx) < (halfSize + 1.4) &&
-                    Math.abs(shipCenterY - cy) < (halfSize + 0.8);
-
-                if (hitBarrier) {
-                    barrier.userData.hitChecked = true;
-                    state.shields = 0;
-                    shieldBar.style.width = '0%';
-                    shieldText.textContent = '0%';
-                    triggerFlash('#ff1744', 0.65);
-                    audio.playExplosion(true);
-                    createExplosion(new THREE.Vector3(state.shipX, state.shipY - 1.2, 2.0), 0xff6d00, 45, 1.5);
-                    triggerGameOver(
-                        '💥 התנגשת בקיר המחסום — נפסלת! 💥',
-                        'פגעת בקיר המחסום בתעלת כוכב המוות ונפסלת! השתמש במקשי החצים כדי להתחמק מהקירות!'
-                    );
-                    return;
-                }
+            // Rotate turret head to track Luke's X-Wing
+            if (tu.headPivot && turret.position.z < 5) {
+                const worldHeadPos = new THREE.Vector3();
+                tu.headPivot.getWorldPosition(worldHeadPos);
+                const dx = state.shipX - worldHeadPos.x;
+                const dz = 10 - worldHeadPos.z;
+                tu.headPivot.rotation.y = Math.atan2(dx, dz);
             }
 
-            if (barrier.position.z > 25) {
-                scene.remove(barrier);
-                barriers.splice(i, 1);
+            // Fire heavy turbolaser bolt (5% shield damage on hit!)
+            tu.fireTimer -= dt;
+            if (tu.fireTimer <= 0 && turret.position.z < -22 && turret.position.z > -220) {
+                tu.fireTimer = 1.05 + Math.random() * 0.35;
+                audio.playEnemyLaser();
+
+                const worldPos = new THREE.Vector3();
+                tu.headPivot.getWorldPosition(worldPos);
+
+                const tBoltGeo = new THREE.CylinderGeometry(0.18, 0.18, 6.5, 6);
+                tBoltGeo.rotateX(Math.PI / 2);
+                const tBoltMat = new THREE.MeshBasicMaterial({ color: 0xff6d00 });
+
+                const tBolt = new THREE.Mesh(tBoltGeo, tBoltMat);
+                tBolt.position.copy(worldPos);
+                const aimPos = new THREE.Vector3(
+                    state.shipX + (Math.random() - 0.5) * 1.6,
+                    state.shipY + (Math.random() - 0.5) * 1.6,
+                    10
+                );
+                tBolt.lookAt(aimPos);
+                const vel = new THREE.Vector3().subVectors(aimPos, worldPos).normalize().multiplyScalar(185);
+                tBolt.userData = { velocity: vel, damage: 5, isTurret: true };
+                scene.add(tBolt);
+                enemyLasers.push(tBolt);
+            }
+
+            if (turret.position.z > 25) {
+                scene.remove(turret);
+                turrets.splice(i, 1);
             }
         }
 
@@ -3301,18 +3771,41 @@ function animate(now) {
                 }
             }
 
+            // Also allow player lasers to destroy Death Star Trench Laser Turrets!
+            if (!hit) {
+                for (let t = turrets.length - 1; t >= 0; t--) {
+                    const turret = turrets[t];
+                    if (bolt.position.distanceTo(turret.position) < 4.8) {
+                        hit = true;
+                        turret.userData.hp -= (bolt.userData.damage || 1);
+                        if (turret.userData.hp <= 0) {
+                            audio.playExplosion(false);
+                            createExplosion(turret.position, 0xff6d00, 32, 1.35);
+                            state.score += 200;
+                            scoreDisplay.textContent = String(state.score).padStart(4, '0');
+                            r2Message.textContent = '💥 R2-D2: השמדת תותח לייזר בתעלה! (+200)';
+                            scene.remove(turret);
+                            turrets.splice(t, 1);
+                        } else {
+                            createExplosion(bolt.position, 0xffab00, 8, 0.6);
+                        }
+                        break;
+                    }
+                }
+            }
+
             if (hit || bolt.position.z < -360) {
                 scene.remove(bolt);
                 playerLasers.splice(i, 1);
             }
         }
 
-        // 8. Update Enemy Lasers (each hit reduces shields by exactly 3%, or is dodged if SHIFT evasion is active!)
+        // 8. Update Enemy & Turret Lasers (Turret shots = 5% shield damage, TIE Fighter shots = 3% shield damage!)
         for (let i = enemyLasers.length - 1; i >= 0; i--) {
             const eBolt = enemyLasers[i];
             eBolt.position.addScaledVector(eBolt.userData.velocity, dt);
 
-            // If 3-second SHIFT evasion is active, automatically dodge every enemy laser shot!
+            // If 3-second SHIFT evasion is active, automatically dodge every enemy & turret laser shot!
             if (state.evadeTimer > 0 && eBolt.position.z > 0 && eBolt.position.z < 14) {
                 createExplosion(eBolt.position, 0x00e5ff, 6, 0.55);
                 scene.remove(eBolt);
@@ -3322,15 +3815,16 @@ function animate(now) {
 
             if (eBolt.position.z > 5 && eBolt.position.z < 13) {
                 const dist = Math.hypot(eBolt.position.x - state.shipX, eBolt.position.y - state.shipY);
-                if (dist < 2.3) {
+                if (dist < 2.4) {
+                    const shieldDamage = eBolt.userData.isTurret ? 5 : 3;
                     scene.remove(eBolt);
                     enemyLasers.splice(i, 1);
                     if (now - state.lastPlayerHitTime > 120) {
                         state.lastPlayerHitTime = now;
-                        state.shields = Math.max(0, state.shields - 3);
+                        state.shields = Math.max(0, state.shields - shieldDamage);
                         shieldBar.style.width = `${state.shields}%`;
                         shieldText.textContent = `${Math.round(state.shields)}%`;
-                        triggerFlash('#ff1744', 0.35);
+                        triggerFlash(eBolt.userData.isTurret ? '#ff6d00' : '#ff1744', 0.35);
                         if (state.shields <= 0) {
                             triggerGameOver();
                             break;
