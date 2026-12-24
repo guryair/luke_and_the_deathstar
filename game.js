@@ -395,26 +395,36 @@ scene.fog = new THREE.FogExp2(0x040711, 0.0028);
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1200);
 camera.position.set(0, 0, 10);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.outputEncoding = THREE.sRGBEncoding;
 container.appendChild(renderer.domElement);
 
-// Lighting (High-Contrast Star Wars Trench Lighting — bright right wall, deep shadow left wall!)
-const ambientLight = new THREE.AmbientLight(0x4a5b70, 0.58);
+// Lighting (Filmic Star Wars Trench Lighting — natural contrast, realistic metallic reflections & warm cockpit key light)
+const ambientLight = new THREE.AmbientLight(0x3b4d63, 0.52);
 scene.add(ambientLight);
 
-const dirLight = new THREE.DirectionalLight(0xfff4e0, 1.85);
-dirLight.position.set(-75, 58, 30); // Illuminates the right trench wall brightly & casts left wall into cinematic shadow!
+const hemiLight = new THREE.HemisphereLight(0x88b4e8, 0x162233, 0.42);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xfff1dc, 1.75);
+dirLight.position.set(-75, 58, 30); // Illuminates right trench wall & metallic greebles with cinematic contrast
 scene.add(dirLight);
 
-const rimLight = new THREE.DirectionalLight(0x6ea8fe, 0.45);
+const rimLight = new THREE.DirectionalLight(0x5b95d6, 0.48);
 rimLight.position.set(45, 25, -40);
 scene.add(rimLight);
 
-const cockpitLight = new THREE.PointLight(0x90caf9, 0.95, 16);
-cockpitLight.position.set(0, 0.4, 9.4);
+const cockpitLight = new THREE.PointLight(0xffdfb8, 0.85, 12);
+cockpitLight.position.set(0.2, 0.45, 9.5);
 scene.add(cockpitLight);
+
+const cockpitFillLight = new THREE.PointLight(0x4a90d9, 0.55, 10);
+cockpitFillLight.position.set(-0.4, -0.1, 8.9);
+scene.add(cockpitFillLight);
 
 // --- Procedural Movie-Accurate Canvas Textures (X-Wing Weathering, TIE Solar Panels, Death Star Trench Greebles) ---
 function createWeatheredXWingTexture() {
@@ -506,34 +516,51 @@ function createDeathStarGreebleTexture() {
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = '#154c8a';
+    ctx.fillStyle = '#1d324c';
     ctx.fillRect(0, 0, 512, 512);
 
-    // Dense industrial blue Death Star armor plates
+    // Photorealistic weathered gunmetal-blue Imperial steel plating
     for (let y = 0; y < 512; y += 32) {
         for (let x = 0; x < 512; x += 32) {
-            const b = 125 + Math.floor(Math.random() * 95);
-            const g = Math.floor(b * 0.58);
-            const r = Math.floor(b * 0.24);
+            const b = 88 + Math.floor(Math.random() * 58);
+            const g = Math.floor(b * 0.68);
+            const r = Math.floor(b * 0.44);
             ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
             ctx.fillRect(x + 2, y + 2, 28, 28);
 
-            // Recessed dark navy vents/slots
+            // Subtle metallic edge highlight & shadow bevel
+            ctx.fillStyle = 'rgba(210, 230, 255, 0.12)';
+            ctx.fillRect(x + 2, y + 2, 28, 2);
+            ctx.fillStyle = 'rgba(8, 16, 28, 0.35)';
+            ctx.fillRect(x + 2, y + 28, 28, 2);
+
+            // Micro rivets on corners
+            ctx.fillStyle = 'rgba(180, 205, 230, 0.25)';
+            ctx.fillRect(x + 4, y + 4, 2, 2);
+            ctx.fillRect(x + 26, y + 4, 2, 2);
+
+            // Recessed dark industrial vents/louvers
             if (Math.random() < 0.32) {
-                ctx.fillStyle = '#091b36';
-                ctx.fillRect(x + 6, y + 8, 18, 6);
-                ctx.fillRect(x + 6, y + 18, 18, 4);
+                ctx.fillStyle = '#0a1422';
+                ctx.fillRect(x + 6, y + 8, 18, 5);
+                ctx.fillRect(x + 6, y + 17, 18, 4);
             }
-            // Tiny light-blue industrial trench lights
-            if (Math.random() < 0.08) {
-                ctx.fillStyle = '#80d8ff';
-                ctx.fillRect(x + 12, y + 13, 6, 4);
+            // Subtle warm/cool recessed work lights
+            if (Math.random() < 0.06) {
+                ctx.fillStyle = '#cde8ff';
+                ctx.fillRect(x + 12, y + 13, 5, 3);
             }
         }
     }
 
-    // Deep dark blue panel grooves
-    ctx.strokeStyle = '#0a2244';
+    // Grime & oil weathering streaks
+    for (let i = 0; i < 65; i++) {
+        ctx.fillStyle = `rgba(6, 12, 22, ${0.12 + Math.random() * 0.18})`;
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 3 + Math.random() * 16, 16 + Math.random() * 64);
+    }
+
+    // Deep panel seam grooves
+    ctx.strokeStyle = '#091320';
     ctx.lineWidth = 3;
     for (let i = 0; i <= 512; i += 64) {
         ctx.beginPath();
@@ -553,9 +580,109 @@ function createDeathStarGreebleTexture() {
     return tex;
 }
 
+function createFlightSuitTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    // Luke Skywalker's iconic weathered burnt-orange canvas Rebel flight suit
+    ctx.fillStyle = '#c44d18';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Fine woven canvas fabric texture
+    for (let y = 0; y < 256; y += 3) {
+        ctx.fillStyle = y % 6 === 0 ? 'rgba(255, 190, 140, 0.07)' : 'rgba(60, 20, 5, 0.09)';
+        ctx.fillRect(0, y, 256, 1);
+    }
+    for (let x = 0; x < 256; x += 4) {
+        ctx.fillStyle = 'rgba(40, 14, 4, 0.06)';
+        ctx.fillRect(x, 0, 1, 256);
+    }
+
+    // Natural cloth folds & seam stitching
+    for (let i = 0; i < 14; i++) {
+        const gy = Math.random() * 256;
+        const grad = ctx.createLinearGradient(0, gy - 12, 0, gy + 12);
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(0.5, 'rgba(45, 14, 4, 0.22)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, gy - 12, 256, 24);
+    }
+    ctx.strokeStyle = 'rgba(70, 25, 8, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 3]);
+    ctx.beginPath();
+    ctx.moveTo(128, 0);
+    ctx.lineTo(128, 256);
+    ctx.stroke();
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+}
+
+function createLeatherGloveTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#1b1d22';
+    ctx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 600; i++) {
+        const v = 20 + Math.floor(Math.random() * 26);
+        ctx.fillStyle = `rgb(${v}, ${v + 1}, ${v + 3})`;
+        ctx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+    }
+    ctx.strokeStyle = 'rgba(95, 102, 115, 0.35)';
+    ctx.lineWidth = 1;
+    for (let y = 24; y < 128; y += 28) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(128, y);
+        ctx.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+}
+
+function createCockpitMetalTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#202833';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Brushed aluminum & worn paint scratches
+    for (let i = 0; i < 180; i++) {
+        const v = 26 + Math.floor(Math.random() * 34);
+        ctx.fillStyle = `rgba(${v}, ${v + 6}, ${v + 12}, 0.35)`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 12 + Math.random() * 48, 1.5);
+    }
+    ctx.strokeStyle = '#0e131a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(6, 6, 244, 244);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+}
+
 const xwingHullTex = createWeatheredXWingTexture();
 const tieSolarTex = createTIESolarTexture();
 const deathStarGreebleTex = createDeathStarGreebleTexture();
+const flightSuitTex = createFlightSuitTexture();
+const leatherGloveTex = createLeatherGloveTexture();
+const cockpitMetalTex = createCockpitMetalTexture();
 
 // --- 3D Objects Collections ---
 const playerLasers = [];
@@ -769,67 +896,190 @@ function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayer
 }
 
 function buildPilotGlovedHand(isRight = true) {
+    // Anatomically sculpted human pilot arm & hand matching Luke Skywalker's Episode IV Rebel Pilot Suit!
     const handGroup = new THREE.Group();
-    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xe65100, roughness: 0.72, metalness: 0.08 }); // Iconic Rebel Orange Flight Suit!
-    const cuffMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55 });
-    const gloveMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65, metalness: 0.1 });
-    const gripDarkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+    const s = isRight ? 1 : -1;
 
-    // Forearm in Orange Rebel Flight Suit
-    const armGeo = new THREE.CylinderGeometry(0.075, 0.095, 0.58, 12);
-    armGeo.rotateX(Math.PI / 2);
-    const armMesh = new THREE.Mesh(armGeo, sleeveMat);
-    armMesh.position.set(isRight ? 0.06 : -0.06, -0.08, 0.32);
-    armMesh.rotation.y = isRight ? 0.18 : -0.18;
-    armMesh.rotation.x = 0.2;
-    handGroup.add(armMesh);
+    const sleeveMat = new THREE.MeshStandardMaterial({
+        map: flightSuitTex,
+        bumpMap: flightSuitTex,
+        bumpScale: 0.008,
+        color: 0xd96026,
+        roughness: 0.86,
+        metalness: 0.04
+    });
+    const whiteStrapMat = new THREE.MeshStandardMaterial({
+        color: 0xd8dce2,
+        roughness: 0.72,
+        metalness: 0.05
+    });
+    const leatherMat = new THREE.MeshStandardMaterial({
+        map: leatherGloveTex,
+        bumpMap: leatherGloveTex,
+        bumpScale: 0.006,
+        color: 0x24272d,
+        roughness: 0.52,
+        metalness: 0.14
+    });
+    const knuckleMat = new THREE.MeshStandardMaterial({
+        color: 0x333842,
+        roughness: 0.45,
+        metalness: 0.2
+    });
+    const commPadMat = new THREE.MeshStandardMaterial({
+        color: 0x5c6672,
+        roughness: 0.42,
+        metalness: 0.65
+    });
 
-    // White Wrist Cuff
-    const cuffGeo = new THREE.CylinderGeometry(0.072, 0.078, 0.08, 12);
-    cuffGeo.rotateX(Math.PI / 2);
-    const cuffMesh = new THREE.Mesh(cuffGeo, cuffMat);
-    cuffMesh.position.set(0, -0.01, 0.06);
-    handGroup.add(cuffMesh);
+    // 1. Sculpted Human Forearm in Weathered Orange Rebel Flight Suit (wider near elbow, tapered at wrist)
+    const forearmGeo = new THREE.CylinderGeometry(0.052, 0.074, 0.36, 16);
+    forearmGeo.rotateX(Math.PI / 2);
+    const forearm = new THREE.Mesh(forearmGeo, sleeveMat);
+    forearm.position.set(s * 0.045, -0.055, 0.25);
+    forearm.rotation.y = s * 0.16;
+    forearm.rotation.x = 0.22;
+    handGroup.add(forearm);
 
-    // Gloved Palm
-    const palmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.085, 0.14), gloveMat);
-    palmMesh.position.set(0, 0, -0.03);
-    handGroup.add(palmMesh);
+    // Rounded Elbow Joint & Upper Arm receding naturally toward pilot's shoulder
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.072, 14, 12), sleeveMat);
+    elbow.position.set(s * 0.08, -0.105, 0.43);
+    handGroup.add(elbow);
 
-    // Curled Fingers + Thumb
-    for (let f = 0; f < 4; f++) {
-        const fx = -0.045 + f * 0.03;
-        const finger = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.055, 0.07), gloveMat);
-        finger.position.set(fx, -0.015, -0.11);
-        finger.rotation.x = 0.55;
-        handGroup.add(finger);
+    const upperArmGeo = new THREE.CylinderGeometry(0.074, 0.086, 0.34, 14);
+    upperArmGeo.rotateX(Math.PI / 2);
+    const upperArm = new THREE.Mesh(upperArmGeo, sleeveMat);
+    upperArm.position.set(s * 0.13, -0.14, 0.58);
+    upperArm.rotation.y = s * 0.26;
+    upperArm.rotation.x = 0.12;
+    handGroup.add(upperArm);
+
+    // Iconic Luke Skywalker White Sleeve Ribbing / Forearm Comm-Pad Detail
+    const sleeveBand = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.067, 0.032, 14).rotateX(Math.PI / 2), whiteStrapMat);
+    sleeveBand.position.set(s * 0.05, -0.062, 0.28);
+    sleeveBand.rotation.y = s * 0.16;
+    sleeveBand.rotation.x = 0.22;
+    handGroup.add(sleeveBand);
+
+    if (!isRight) {
+        // Rebel pilot wrist comm-unit on Luke's left forearm
+        const commBox = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.022, 0.075), commPadMat);
+        commBox.position.set(-0.028, 0.008, 0.19);
+        commBox.rotation.y = -0.16;
+        commBox.rotation.x = 0.22;
+        handGroup.add(commBox);
     }
-    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.075), gripDarkMat);
-    thumb.position.set(isRight ? -0.075 : 0.075, 0.01, -0.04);
-    thumb.rotation.y = isRight ? 0.4 : -0.4;
-    handGroup.add(thumb);
+
+    // 2. Flared Black Leather Pilot Glove Gauntlet Cuff over the wrist
+    const gauntletGeo = new THREE.CylinderGeometry(0.054, 0.066, 0.11, 16);
+    gauntletGeo.rotateX(Math.PI / 2);
+    const gauntlet = new THREE.Mesh(gauntletGeo, leatherMat);
+    gauntlet.position.set(s * 0.012, -0.016, 0.075);
+    gauntlet.rotation.x = 0.12;
+    handGroup.add(gauntlet);
+
+    // 3. Anatomically Rounded Palm & Padded Leather Knuckle Guard
+    const palmGeo = new THREE.SphereGeometry(0.064, 16, 14);
+    palmGeo.scale(1.08, 0.62, 1.18);
+    const palm = new THREE.Mesh(palmGeo, leatherMat);
+    palm.position.set(0, -0.004, -0.018);
+    handGroup.add(palm);
+
+    const knuckleBarGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.115, 10);
+    knuckleBarGeo.rotateZ(Math.PI / 2);
+    const knuckleBar = new THREE.Mesh(knuckleBarGeo, knuckleMat);
+    knuckleBar.position.set(0, 0.014, -0.072);
+    handGroup.add(knuckleBar);
+
+    // 4. Four Articulated Multi-Segment Human Fingers (Proximal + Distal Phalanges curled naturally)
+    const fingerLengths = [0.054, 0.060, 0.056, 0.044]; // Index, Middle, Ring, Pinky
+    for (let f = 0; f < 4; f++) {
+        const idx = isRight ? f : (3 - f);
+        const fx = -0.042 + f * 0.028;
+        const len = fingerLengths[idx];
+
+        const fPivot = new THREE.Group();
+        fPivot.position.set(fx, 0.006, -0.078);
+        fPivot.rotation.x = 0.42 + idx * 0.04;
+
+        // Proximal finger segment
+        const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0125, len * 0.58, 10).rotateX(Math.PI / 2), leatherMat);
+        seg1.position.z = -len * 0.29;
+        fPivot.add(seg1);
+
+        // Middle knuckle joint
+        const joint = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 8, 8), knuckleMat);
+        joint.position.z = -len * 0.58;
+        fPivot.add(joint);
+
+        // Distal finger tip curling inward around grip
+        const tipPivot = new THREE.Group();
+        tipPivot.position.z = -len * 0.58;
+        tipPivot.rotation.x = 0.65;
+        const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.011, len * 0.48, 10).rotateX(Math.PI / 2), leatherMat);
+        seg2.position.z = -len * 0.24;
+        const tipCap = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 8, 8), leatherMat);
+        tipCap.position.z = -len * 0.48;
+        tipPivot.add(seg2, tipCap);
+        fPivot.add(tipPivot);
+
+        handGroup.add(fPivot);
+    }
+
+    // 5. Articulated Opposable Human Thumb
+    const thumbPivot = new THREE.Group();
+    thumbPivot.position.set(-s * 0.058, -0.004, -0.022);
+    thumbPivot.rotation.y = s * 0.52;
+    thumbPivot.rotation.x = 0.25;
+
+    const thumbSeg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.044, 10).rotateX(Math.PI / 2), leatherMat);
+    thumbSeg1.position.z = -0.022;
+    const thumbSeg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.036, 10).rotateX(Math.PI / 2), leatherMat);
+    thumbSeg2.position.set(s * 0.008, -0.006, -0.056);
+    thumbSeg2.rotation.y = -s * 0.28;
+    const thumbTip = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), leatherMat);
+    thumbTip.position.set(s * 0.013, -0.008, -0.072);
+    thumbPivot.add(thumbSeg1, thumbSeg2, thumbTip);
+    handGroup.add(thumbPivot);
 
     return handGroup;
 }
 
 function buildFirstPersonCockpitInterior() {
     const cockpit = new THREE.Group();
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b2636, roughness: 0.6, metalness: 0.55 });
-    const consoleMat = new THREE.MeshStandardMaterial({ color: 0x263547, roughness: 0.55, metalness: 0.45 });
-    const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.75 });
+    const frameMat = new THREE.MeshStandardMaterial({
+        map: cockpitMetalTex,
+        bumpMap: cockpitMetalTex,
+        bumpScale: 0.012,
+        color: 0x263140,
+        roughness: 0.52,
+        metalness: 0.68
+    });
+    const consoleMat = new THREE.MeshStandardMaterial({
+        map: cockpitMetalTex,
+        color: 0x323f52,
+        roughness: 0.58,
+        metalness: 0.58
+    });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0xa6b2c0, roughness: 0.32, metalness: 0.82 });
+    const gripRubberMat = new THREE.MeshStandardMaterial({ map: leatherGloveTex, color: 0x1a1e24, roughness: 0.78, metalness: 0.1 });
 
-    // 1. Translucent Blue Cockpit Windscreen Glass (חלון תא טייס כחול שקוף!) + Armored Canopy Frame Struts
-    const blueGlassMat = new THREE.MeshBasicMaterial({
-        color: 0x29b6f6,
+    // 1. Realistic Translucent Blue Cockpit Windscreen Glass (MeshPhysicalMaterial with clearcoat glass sheen!)
+    const blueGlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x3b96d6,
         transparent: true,
-        opacity: 0.19,
+        opacity: 0.16,
+        roughness: 0.08,
+        metalness: 0.1,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
         side: THREE.DoubleSide,
         depthWrite: false
     });
     const glassGlintMat = new THREE.MeshBasicMaterial({
-        color: 0xb3e5fc,
+        color: 0xcbe9ff,
         transparent: true,
-        opacity: 0.24,
+        opacity: 0.12,
         side: THREE.DoubleSide,
         depthWrite: false
     });
@@ -839,13 +1089,13 @@ function buildFirstPersonCockpitInterior() {
     frontGlass.position.set(0, 0.12, 8.94);
     cockpit.add(frontGlass);
 
-    // Subtle diagonal glass reflection streaks on the blue windscreen
-    const glint1 = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 1.35), glassGlintMat);
+    // Subtle diagonal glass specular reflection streaks
+    const glint1 = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 1.35), glassGlintMat);
     glint1.position.set(-0.62, 0.18, 8.945);
     glint1.rotation.z = -0.26;
     cockpit.add(glint1);
 
-    const glint2 = new THREE.Mesh(new THREE.PlaneGeometry(0.055, 1.25), glassGlintMat);
+    const glint2 = new THREE.Mesh(new THREE.PlaneGeometry(0.045, 1.25), glassGlintMat);
     glint2.position.set(0.55, 0.22, 8.945);
     glint2.rotation.z = -0.26;
     cockpit.add(glint2);
@@ -872,7 +1122,7 @@ function buildFirstPersonCockpitInterior() {
     topBar.position.set(0, 0.78, 8.95);
     cockpit.add(topBar);
 
-    // 2. Elevated Cockpit Glare Shield & Instrument Dashboard (positioned clearly visible above bottom UI!)
+    // 2. Elevated Brushed-Metal Cockpit Glare Shield & Instrument Console
     const dashBase = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.34, 0.85), frameMat);
     dashBase.position.set(0, -0.54, 9.02);
     dashBase.rotation.x = 0.14;
@@ -882,24 +1132,30 @@ function buildFirstPersonCockpitInterior() {
     dashRim.position.set(0, -0.37, 8.64);
     cockpit.add(dashRim);
 
-    // 3. Interactive Glowing Console Buttons (Clearly visible — Left Pilot Hand reaches to press these!)
+    // 3. Realistic Backlit Tactile Console Switches (Left Pilot Hand reaches to press these!)
     const switchSpecs = [
-        { key: 'SHIFT',  x: -0.32, y: -0.34, z: 8.80, color: 0x00b0ff }, // Blue Evade Boost Lever
-        { key: 'CTRL',   x: -0.17, y: -0.33, z: 8.77, color: 0x76ff03 }, // Atomic Homing Missile Switch
-        { key: 'ALT',    x: -0.02, y: -0.33, z: 8.76, color: 0xffab00 }, // Allied X-Wing Wingmen Comms
-        { key: 'TAB',    x:  0.13, y: -0.33, z: 8.77, color: 0x40c4ff }, // Millennium Falcon Comms
-        { key: 'ENTER',  x:  0.28, y: -0.34, z: 8.80, color: 0x00e676 }  // Proton Bomb Launch Button!
+        { key: 'SHIFT',  x: -0.32, y: -0.34, z: 8.80, color: 0x1e88e5 }, // Blue Evade Boost Switch
+        { key: 'CTRL',   x: -0.17, y: -0.33, z: 8.77, color: 0x7cb342 }, // Atomic Homing Missile Switch
+        { key: 'ALT',    x: -0.02, y: -0.33, z: 8.76, color: 0xfb8c00 }, // Allied X-Wing Wingmen Comms
+        { key: 'TAB',    x:  0.13, y: -0.33, z: 8.77, color: 0x29b6f6 }, // Millennium Falcon Comms
+        { key: 'ENTER',  x:  0.28, y: -0.34, z: 8.80, color: 0x00c853 }  // Proton Bomb Launch Button!
     ];
     switchSpecs.forEach(sw => {
-        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.11), consoleMat);
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.048, 0.115), consoleMat);
         housing.position.set(sw.x, sw.y - 0.02, sw.z);
         cockpit.add(housing);
 
-        const btnMat = new THREE.MeshBasicMaterial({ color: sw.color });
-        const btn = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.048, 0.08), btnMat);
+        const btnMat = new THREE.MeshStandardMaterial({
+            color: sw.color,
+            emissive: sw.color,
+            emissiveIntensity: 0.45,
+            roughness: 0.35,
+            metalness: 0.2
+        });
+        const btn = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.044, 0.078), btnMat);
         btn.position.set(sw.x, sw.y + 0.015, sw.z);
         cockpit.add(btn);
-        cockpitAnim.switches[sw.key] = { mesh: btn, baseColor: sw.color, pos: new THREE.Vector3(sw.x, sw.y + 0.07, sw.z + 0.07) };
+        cockpitAnim.switches[sw.key] = { mesh: btn, baseColor: sw.color, pos: new THREE.Vector3(sw.x, sw.y + 0.075, sw.z + 0.07) };
     });
 
     // 4. Left Side Throttle Quadrant & Moving Throttle Lever (W / S)
@@ -909,45 +1165,50 @@ function buildFirstPersonCockpitInterior() {
 
     const throttlePivot = new THREE.Group();
     throttlePivot.position.set(-0.56, -0.42, 9.04);
-    const throttleStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.22, 8), metalMat);
+    const throttleStem = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.22, 10), metalMat);
     throttleStem.position.y = 0.10;
-    const throttleHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.16, 10), frameMat);
+    const throttleHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.16, 12), gripRubberMat);
     throttleHandle.rotation.z = Math.PI / 2;
     throttleHandle.position.y = 0.20;
     throttlePivot.add(throttleStem, throttleHandle);
     cockpit.add(throttlePivot);
     cockpitAnim.throttleLeverPivot = throttlePivot;
 
-    // 5. Prominent X-Wing Steering Yoke / Control Stick (Moves visibly Left/Right/Up/Down as you steer!)
+    // 5. Realistic Sculpted X-Wing Flight Yoke / Steering Column
     const stickPivot = new THREE.Group();
     stickPivot.position.set(0.42, -0.48, 9.04);
 
-    const stickShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.26, 10), frameMat);
+    const stickShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.036, 0.26, 12), frameMat);
     stickShaft.position.y = 0.12;
-    const yokeBar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.042, 0.045), metalMat);
+    const yokeBar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.038, 0.044), metalMat);
     yokeBar.position.y = 0.23;
-    const rightGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.030, 0.14, 10), consoleMat);
+    const rightGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.14, 12), gripRubberMat);
     rightGrip.position.set(0.11, 0.28, 0);
-    const leftGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.030, 0.14, 10), consoleMat);
+    const leftGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.14, 12), gripRubberMat);
     leftGrip.position.set(-0.11, 0.28, 0);
-    const triggerMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
-    const triggerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.048, 0.055), triggerMat);
-    triggerMesh.position.set(0.11, 0.31, -0.045);
+    const triggerMat = new THREE.MeshStandardMaterial({
+        color: 0xd50000,
+        emissive: 0x8b0000,
+        emissiveIntensity: 0.45,
+        roughness: 0.35
+    });
+    const triggerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.046, 0.052), triggerMat);
+    triggerMesh.position.set(0.11, 0.31, -0.042);
     stickPivot.add(stickShaft, yokeBar, rightGrip, leftGrip, triggerMesh);
     cockpit.add(stickPivot);
 
     cockpitAnim.flightStickPivot = stickPivot;
     cockpitAnim.fireTriggerMesh = triggerMesh;
 
-    // 6. Clearly Visible Animated 3D Pilot Hands (Right hand steers the Yoke & fires; Left hand works Throttle & Buttons!)
+    // 6. Sculpted Human Pilot Hands (Luke Skywalker's Orange Flight Suit + Black Leather Gauntlet Gloves!)
     const rightHand = buildPilotGlovedHand(true);
-    rightHand.scale.set(1.18, 1.18, 1.18);
+    rightHand.scale.set(1.22, 1.22, 1.22);
     rightHand.position.set(0.12, 0.27, 0.06);
     stickPivot.add(rightHand);
     cockpitAnim.rightHand = rightHand;
 
     const leftHand = buildPilotGlovedHand(false);
-    leftHand.scale.set(1.18, 1.18, 1.18);
+    leftHand.scale.set(1.22, 1.22, 1.22);
     leftHand.position.set(-0.56, -0.20, 9.08);
     cockpit.add(leftHand);
     cockpitAnim.leftHand = leftHand;
@@ -1048,20 +1309,24 @@ const NUM_SEGMENTS = 18;
 
 const wallMat = new THREE.MeshStandardMaterial({
     map: deathStarGreebleTex,
-    color: 0x2979ff,
-    roughness: 0.72,
-    metalness: 0.38
+    bumpMap: deathStarGreebleTex,
+    bumpScale: 0.42,
+    color: 0x5c85b8,
+    roughness: 0.68,
+    metalness: 0.52
 });
 const panelMat = new THREE.MeshStandardMaterial({
     map: deathStarGreebleTex,
-    color: 0x1e88e5,
-    roughness: 0.65,
-    metalness: 0.48
+    bumpMap: deathStarGreebleTex,
+    bumpScale: 0.36,
+    color: 0x456e9e,
+    roughness: 0.62,
+    metalness: 0.58
 });
 const darkGreebleMat = new THREE.MeshStandardMaterial({
-    color: 0x0d3b75,
-    roughness: 0.72,
-    metalness: 0.52
+    color: 0x1a304d,
+    roughness: 0.66,
+    metalness: 0.62
 });
 const floorStreakMat = new THREE.MeshBasicMaterial({ color: 0xd7dde6 });
 
@@ -3118,11 +3383,13 @@ function animate(now) {
         shipGroup.rotation.z = camera.rotation.z;
         shipGroup.rotation.x = 0;
 
-        cockpitLight.position.set(camera.position.x, camera.position.y + 0.4, 9.4);
+        cockpitLight.position.set(camera.position.x + 0.2, camera.position.y + 0.45, 9.5);
+        cockpitFillLight.position.set(camera.position.x - 0.4, camera.position.y - 0.1, 8.9);
 
-        // 2a. Animate 3D Pilot Hands & Cockpit Controls in Response to Player Input!
+        // 2a. Animate 3D Pilot Hands & Cockpit Controls in Response to Player Input (with subtle human breathing motion)
+        const breathOffset = Math.sin(now * 0.0032) * 0.006;
         if (cockpitAnim.flightStickPivot) {
-            const targetStickX = -moveY * 0.28 + cockpitAnim.fireRecoil * 0.08;
+            const targetStickX = -moveY * 0.28 + cockpitAnim.fireRecoil * 0.08 + breathOffset;
             const targetStickZ = -moveX * 0.34;
             cockpitAnim.flightStickPivot.rotation.x += (targetStickX - cockpitAnim.flightStickPivot.rotation.x) * 14 * dt;
             cockpitAnim.flightStickPivot.rotation.z += (targetStickZ - cockpitAnim.flightStickPivot.rotation.z) * 14 * dt;
