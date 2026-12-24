@@ -3106,18 +3106,17 @@ function animate(now) {
         state.shipX = THREE.MathUtils.clamp(state.shipX + moveX * moveSpeed * dt, -15.5, 15.5);
         state.shipY = THREE.MathUtils.clamp(state.shipY + moveY * moveSpeed * dt, -5.6, 11.5);
 
-        const tiltX = moveY * 0.08;
-        const tiltZ = -moveX * 0.14;
+        const tiltZ = -moveX * 0.12;
 
         camera.position.x += (state.shipX - camera.position.x) * 10 * dt;
         camera.position.y += (state.shipY - camera.position.y) * 10 * dt;
         camera.rotation.z += (tiltZ - camera.rotation.z) * 8 * dt;
-        camera.rotation.x += (tiltX - camera.rotation.x) * 8 * dt;
+        camera.rotation.x = 0; // Keep ship & cockpit strictly level (no pitching up/down!)
 
         shipGroup.position.x = camera.position.x;
         shipGroup.position.y = camera.position.y;
-        shipGroup.rotation.z = camera.rotation.z * 1.1;
-        shipGroup.rotation.x = camera.rotation.x * 1.1;
+        shipGroup.rotation.z = camera.rotation.z;
+        shipGroup.rotation.x = 0;
 
         cockpitLight.position.set(camera.position.x, camera.position.y + 0.4, 9.4);
 
@@ -3748,7 +3747,6 @@ function animate(now) {
                     state.shields = Math.max(0, state.shields - 5);
                     shieldBar.style.width = `${state.shields}%`;
                     shieldText.textContent = `${Math.round(state.shields)}%`;
-                    triggerFlash('#ff1744', 0.45);
                     audio.playExplosion(false);
                     createExplosion(enemy.position, 0xff5252, 20, 1);
                     scene.remove(enemy);
@@ -3868,7 +3866,6 @@ function animate(now) {
                         state.shields = Math.max(0, state.shields - shieldDamage);
                         shieldBar.style.width = `${state.shields}%`;
                         shieldText.textContent = `${Math.round(state.shields)}%`;
-                        triggerFlash(eBolt.userData.isTurret ? '#ff6d00' : '#ff1744', 0.35);
                         if (state.shields <= 0) {
                             triggerGameOver();
                             break;
