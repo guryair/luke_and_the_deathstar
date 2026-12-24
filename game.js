@@ -1099,10 +1099,10 @@ function buildPilotGlovedHand(isRight = true, gripMode = 'THROTTLE') {
     knuckleBar.position.set(0, 0.020, -0.062);
     wristPivot.add(knuckleBar);
 
-    // 4. Four Articulated Multi-Segment Human Fingers wrapping tightly around the stick/throttle cylinder!
+    // 4. Four Articulated Multi-Segment Human Fingers curling NATURALLY downward/inward (-rotation.x on -Z axis!) around the grip!
     const fingerLengths = [0.056, 0.062, 0.058, 0.046]; // Index, Middle, Ring, Pinky
-    const curl1 = gripMode === 'STICK' ? 0.82 : 0.55;
-    const curl2 = gripMode === 'STICK' ? 1.05 : 0.78;
+    const curl1 = gripMode === 'STICK' ? -0.78 : -0.62;
+    const curl2 = gripMode === 'STICK' ? -1.02 : -0.82;
 
     for (let f = 0; f < 4; f++) {
         const idx = isRight ? f : (3 - f);
@@ -1110,8 +1110,8 @@ function buildPilotGlovedHand(isRight = true, gripMode = 'THROTTLE') {
         const len = fingerLengths[idx];
 
         const fPivot = new THREE.Group();
-        fPivot.position.set(fx, 0.015, -0.065);
-        fPivot.rotation.x = curl1 + idx * 0.04;
+        fPivot.position.set(fx, 0.012, -0.062);
+        fPivot.rotation.x = curl1 - idx * 0.04;
 
         // Proximal finger segment
         const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0105, 0.0118, len * 0.56, 10).rotateX(Math.PI / 2), leatherMat);
@@ -1123,7 +1123,7 @@ function buildPilotGlovedHand(isRight = true, gripMode = 'THROTTLE') {
         joint.position.z = -len * 0.56;
         fPivot.add(joint);
 
-        // Distal finger tip curling snugly around the grip cylinder
+        // Distal finger tip curling inward around the grip cylinder
         const tipPivot = new THREE.Group();
         tipPivot.position.z = -len * 0.56;
         tipPivot.rotation.x = curl2;
@@ -1137,16 +1137,16 @@ function buildPilotGlovedHand(isRight = true, gripMode = 'THROTTLE') {
         wristPivot.add(fPivot);
     }
 
-    // 5. Articulated Opposable Human Thumb (rests naturally on top of the stick head / side of throttle!)
+    // 5. Articulated Opposable Human Thumb (curling naturally downward/inward around grip!)
     const thumbPivot = new THREE.Group();
     if (gripMode === 'STICK') {
-        thumbPivot.position.set(-s * 0.052, 0.012, -0.016);
-        thumbPivot.rotation.y = s * 0.35;
-        thumbPivot.rotation.x = 0.42;
+        thumbPivot.position.set(-s * 0.050, 0.006, -0.016);
+        thumbPivot.rotation.y = s * 0.32;
+        thumbPivot.rotation.x = -0.35;
     } else {
-        thumbPivot.position.set(-s * 0.052, 0.004, -0.018);
-        thumbPivot.rotation.y = s * 0.52;
-        thumbPivot.rotation.x = 0.28;
+        thumbPivot.position.set(-s * 0.050, 0.002, -0.018);
+        thumbPivot.rotation.y = s * 0.48;
+        thumbPivot.rotation.x = -0.32;
     }
 
     const thumbSeg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.042, 10).rotateX(Math.PI / 2), leatherMat);
@@ -3590,22 +3590,27 @@ function animate(now) {
             cockpitAnim.throttleLeverPivot.rotation.x += (throttleAngle - cockpitAnim.throttleLeverPivot.rotation.x) * 12 * dt;
         }
 
-        // Left Pilot Hand rests on throttle OR reaches smoothly to press the exact console switch!
+        // Left Pilot Hand grips the EXACT throttle handle arc OR reaches smoothly to press the console switch!
         if (cockpitAnim.leftHand) {
+            const curAngle = cockpitAnim.throttleLeverPivot ? cockpitAnim.throttleLeverPivot.rotation.x : throttleAngle;
             const restX = -0.56;
-            const restY = -0.20;
-            const restZ = 9.08 - (speedRatio - 0.5) * 0.14;
+            const restY = -0.42 + 0.20 * Math.cos(curAngle) + 0.026;
+            const restZ = 9.04 + 0.20 * Math.sin(curAngle) + 0.025;
 
             let targetLX = restX;
             let targetLY = restY;
             let targetLZ = restZ;
+            let targetRotX = curAngle * 0.55;
+            let targetRotY = 0;
 
             if (cockpitAnim.leftActionTimer > 0 && cockpitAnim.leftAction && cockpitAnim.switches[cockpitAnim.leftAction]) {
                 cockpitAnim.leftActionTimer = Math.max(0, cockpitAnim.leftActionTimer - dt);
                 const sw = cockpitAnim.switches[cockpitAnim.leftAction];
                 targetLX = sw.pos.x;
-                targetLY = sw.pos.y;
+                targetLY = sw.pos.y - 0.015;
                 targetLZ = sw.pos.z;
+                targetRotX = -0.18;
+                targetRotY = -(sw.pos.x - restX) * 0.55;
                 // Highlight the pressed switch LED brightly while the hand presses it
                 sw.mesh.material.color.setHex(0xffffff);
                 sw.mesh.position.y = sw.pos.y - 0.068;
@@ -3625,6 +3630,8 @@ function animate(now) {
             cockpitAnim.leftHand.position.x += (targetLX - cockpitAnim.leftHand.position.x) * 16 * dt;
             cockpitAnim.leftHand.position.y += (targetLY - cockpitAnim.leftHand.position.y) * 16 * dt;
             cockpitAnim.leftHand.position.z += (targetLZ - cockpitAnim.leftHand.position.z) * 16 * dt;
+            cockpitAnim.leftHand.rotation.x += (targetRotX - cockpitAnim.leftHand.rotation.x) * 14 * dt;
+            cockpitAnim.leftHand.rotation.y += (targetRotY - cockpitAnim.leftHand.rotation.y) * 14 * dt;
         }
 
         // 2b. Update 3-Second Laser Evasion Maneuver (SHIFT Key — Blue Jet Stream Around Ship!)
