@@ -506,32 +506,34 @@ function createDeathStarGreebleTexture() {
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = '#6c737c';
+    ctx.fillStyle = '#154c8a';
     ctx.fillRect(0, 0, 512, 512);
 
-    // Dense industrial Death Star armor plates (matching Image 4)
+    // Dense industrial blue Death Star armor plates
     for (let y = 0; y < 512; y += 32) {
         for (let x = 0; x < 512; x += 32) {
-            const v = 78 + Math.floor(Math.random() * 72);
-            ctx.fillStyle = `rgb(${v}, ${v + 2}, ${v + 5})`;
+            const b = 125 + Math.floor(Math.random() * 95);
+            const g = Math.floor(b * 0.58);
+            const r = Math.floor(b * 0.24);
+            ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
             ctx.fillRect(x + 2, y + 2, 28, 28);
 
-            // Recessed dark vents/slots
+            // Recessed dark navy vents/slots
             if (Math.random() < 0.32) {
-                ctx.fillStyle = '#1c2026';
+                ctx.fillStyle = '#091b36';
                 ctx.fillRect(x + 6, y + 8, 18, 6);
                 ctx.fillRect(x + 6, y + 18, 18, 4);
             }
-            // Tiny warm-white industrial trench lights
-            if (Math.random() < 0.07) {
-                ctx.fillStyle = '#fff3d6';
+            // Tiny light-blue industrial trench lights
+            if (Math.random() < 0.08) {
+                ctx.fillStyle = '#80d8ff';
                 ctx.fillRect(x + 12, y + 13, 6, 4);
             }
         }
     }
 
-    // Deep dark trench panel grooves
-    ctx.strokeStyle = '#1f242b';
+    // Deep dark blue panel grooves
+    ctx.strokeStyle = '#0a2244';
     ctx.lineWidth = 3;
     for (let i = 0; i <= 512; i += 64) {
         ctx.beginPath();
@@ -618,29 +620,35 @@ function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayer
     rearBlock.position.set(0, -0.05, 0.8);
     xwing.add(rearBlock);
 
-    // Tapered Hexagonal Nose Fuselage pointing forward (-Z)
-    const fuselageGeo = new THREE.CylinderGeometry(0.24, 0.72, 6.8, 6);
+    // Tapered Hexagonal Nose Fuselage pointing forward (-Z) — compact on First-Person cockpit so it isn't overly long!
+    const fuselageLen = isPlayerCockpit ? 3.2 : 6.8;
+    const fuselageZ = isPlayerCockpit ? -2.05 : -3.7;
+    const noseTipZ = isPlayerCockpit ? -3.95 : -7.45;
+    const stripeLen = isPlayerCockpit ? 2.3 : 4.6;
+    const stripeZ = isPlayerCockpit ? -1.85 : -3.2;
+
+    const fuselageGeo = new THREE.CylinderGeometry(0.24, 0.72, fuselageLen, 6);
     fuselageGeo.rotateX(Math.PI / 2);
     const fuselage = new THREE.Mesh(fuselageGeo, hullMat);
-    fuselage.position.set(0, -0.1, -3.7);
+    fuselage.position.set(0, -0.1, fuselageZ);
     xwing.add(fuselage);
 
     // Flat armored nose tip cone (Image 1 blunt wedge tip)
-    const noseTipGeo = new THREE.CylinderGeometry(0.12, 0.24, 0.85, 6);
+    const noseTipGeo = new THREE.CylinderGeometry(0.12, 0.24, 0.75, 6);
     noseTipGeo.rotateX(Math.PI / 2);
     const noseTip = new THREE.Mesh(noseTipGeo, darkHullMat);
-    noseTip.position.set(0, -0.1, -7.45);
+    noseTip.position.set(0, -0.1, noseTipZ);
     xwing.add(noseTip);
 
     // Iconic Red-5 Twin Nose Stripes & Weathered Cheek Panels (Image 1)
     [-0.28, 0.28].forEach(sx => {
-        const cheekStripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 4.6), stripeMat);
-        cheekStripe.position.set(sx, 0.26, -3.2);
+        const cheekStripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, stripeLen), stripeMat);
+        cheekStripe.position.set(sx, 0.26, stripeZ);
         cheekStripe.rotation.y = sx < 0 ? -0.06 : 0.06;
         xwing.add(cheekStripe);
     });
-    const noseDetail = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 1.4), darkHullMat);
-    noseDetail.position.set(0, 0.24, -5.6);
+    const noseDetail = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, isPlayerCockpit ? 0.85 : 1.4), darkHullMat);
+    noseDetail.position.set(0, 0.24, isPlayerCockpit ? -2.95 : -5.6);
     xwing.add(noseDetail);
 
     // 2. Armored Cockpit Canopy (hidden on player's own ship so First-Person camera looks out cleanly!)
@@ -806,105 +814,141 @@ function buildPilotGlovedHand(isRight = true) {
 
 function buildFirstPersonCockpitInterior() {
     const cockpit = new THREE.Group();
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b222c, roughness: 0.65, metalness: 0.55 });
-    const consoleMat = new THREE.MeshStandardMaterial({ color: 0x26303d, roughness: 0.6, metalness: 0.45 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b2636, roughness: 0.6, metalness: 0.55 });
+    const consoleMat = new THREE.MeshStandardMaterial({ color: 0x263547, roughness: 0.55, metalness: 0.45 });
     const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.75 });
 
-    // 1. Armored Windscreen Canopy Frame Struts framing the trench view
-    const leftStrut = new THREE.Mesh(new THREE.BoxGeometry(0.075, 1.55, 0.09), frameMat);
-    leftStrut.position.set(-1.12, 0.08, 8.95);
-    leftStrut.rotation.z = -0.22;
+    // 1. Translucent Blue Cockpit Windscreen Glass (חלון תא טייס כחול שקוף!) + Armored Canopy Frame Struts
+    const blueGlassMat = new THREE.MeshBasicMaterial({
+        color: 0x29b6f6,
+        transparent: true,
+        opacity: 0.19,
+        side: THREE.DoubleSide,
+        depthWrite: false
+    });
+    const glassGlintMat = new THREE.MeshBasicMaterial({
+        color: 0xb3e5fc,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+        depthWrite: false
+    });
+
+    // Front windscreen blue tinted pane
+    const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 1.45), blueGlassMat);
+    frontGlass.position.set(0, 0.12, 8.94);
+    cockpit.add(frontGlass);
+
+    // Subtle diagonal glass reflection streaks on the blue windscreen
+    const glint1 = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 1.35), glassGlintMat);
+    glint1.position.set(-0.62, 0.18, 8.945);
+    glint1.rotation.z = -0.26;
+    cockpit.add(glint1);
+
+    const glint2 = new THREE.Mesh(new THREE.PlaneGeometry(0.055, 1.25), glassGlintMat);
+    glint2.position.set(0.55, 0.22, 8.945);
+    glint2.rotation.z = -0.26;
+    cockpit.add(glint2);
+
+    // Angled side blue tinted glass panes
+    [-1, 1].forEach(side => {
+        const sideGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.45), blueGlassMat);
+        sideGlass.position.set(side * 1.42, 0.10, 9.25);
+        sideGlass.rotation.y = -side * 0.65;
+        cockpit.add(sideGlass);
+    });
+
+    const leftStrut = new THREE.Mesh(new THREE.BoxGeometry(0.075, 1.58, 0.09), frameMat);
+    leftStrut.position.set(-1.12, 0.12, 8.95);
+    leftStrut.rotation.z = -0.20;
     cockpit.add(leftStrut);
 
-    const rightStrut = new THREE.Mesh(new THREE.BoxGeometry(0.075, 1.55, 0.09), frameMat);
-    rightStrut.position.set(1.12, 0.08, 8.95);
-    rightStrut.rotation.z = 0.22;
+    const rightStrut = new THREE.Mesh(new THREE.BoxGeometry(0.075, 1.58, 0.09), frameMat);
+    rightStrut.position.set(1.12, 0.12, 8.95);
+    rightStrut.rotation.z = 0.20;
     cockpit.add(rightStrut);
 
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.065, 0.09), frameMat);
-    topBar.position.set(0, 0.79, 8.95);
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.065, 0.09), frameMat);
+    topBar.position.set(0, 0.78, 8.95);
     cockpit.add(topBar);
 
-    // 2. Lower Cockpit Glare Shield & Instrument Dashboard
-    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.42, 0.85), frameMat);
-    dashBase.position.set(0, -0.78, 9.05);
+    // 2. Elevated Cockpit Glare Shield & Instrument Dashboard (positioned clearly visible above bottom UI!)
+    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.34, 0.85), frameMat);
+    dashBase.position.set(0, -0.54, 9.02);
     dashBase.rotation.x = 0.14;
     cockpit.add(dashBase);
 
-    const dashRim = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.055, 0.12), consoleMat);
-    dashRim.position.set(0, -0.55, 8.68);
+    const dashRim = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.12), consoleMat);
+    dashRim.position.set(0, -0.37, 8.64);
     cockpit.add(dashRim);
 
-    // Glowing mini targeting display & indicator LEDs on the center dash
-    const miniScreen = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.42, 0.16),
-        new THREE.MeshBasicMaterial({ color: 0x0b2a1a })
-    );
-    miniScreen.position.set(0, -0.56, 8.75);
-    miniScreen.rotation.x = -0.35;
-    cockpit.add(miniScreen);
-
-    // 3. Interactive Glowing Console Switches (Left Pilot Hand reaches to press these!)
+    // 3. Interactive Glowing Console Buttons (Clearly visible — Left Pilot Hand reaches to press these!)
     const switchSpecs = [
-        { key: 'SHIFT',  x: -0.44, y: -0.54, z: 8.84, color: 0x00b0ff }, // Blue Evade Boost Lever
-        { key: 'CTRL',   x: -0.26, y: -0.53, z: 8.80, color: 0x76ff03 }, // Atomic Homing Missile Switch
-        { key: 'ALT',    x: -0.09, y: -0.53, z: 8.79, color: 0xffab00 }, // Allied X-Wing Wingmen Comms
-        { key: 'TAB',    x:  0.09, y: -0.53, z: 8.79, color: 0x40c4ff }, // Millennium Falcon Comms
-        { key: 'ENTER',  x:  0.26, y: -0.53, z: 8.80, color: 0x00e676 }  // Proton Bomb Launch Button!
+        { key: 'SHIFT',  x: -0.32, y: -0.34, z: 8.80, color: 0x00b0ff }, // Blue Evade Boost Lever
+        { key: 'CTRL',   x: -0.17, y: -0.33, z: 8.77, color: 0x76ff03 }, // Atomic Homing Missile Switch
+        { key: 'ALT',    x: -0.02, y: -0.33, z: 8.76, color: 0xffab00 }, // Allied X-Wing Wingmen Comms
+        { key: 'TAB',    x:  0.13, y: -0.33, z: 8.77, color: 0x40c4ff }, // Millennium Falcon Comms
+        { key: 'ENTER',  x:  0.28, y: -0.34, z: 8.80, color: 0x00e676 }  // Proton Bomb Launch Button!
     ];
     switchSpecs.forEach(sw => {
-        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.11), consoleMat);
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.11), consoleMat);
         housing.position.set(sw.x, sw.y - 0.02, sw.z);
         cockpit.add(housing);
 
         const btnMat = new THREE.MeshBasicMaterial({ color: sw.color });
-        const btn = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.045, 0.075), btnMat);
+        const btn = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.048, 0.08), btnMat);
         btn.position.set(sw.x, sw.y + 0.015, sw.z);
         cockpit.add(btn);
-        cockpitAnim.switches[sw.key] = { mesh: btn, baseColor: sw.color, pos: new THREE.Vector3(sw.x, sw.y + 0.07, sw.z + 0.06) };
+        cockpitAnim.switches[sw.key] = { mesh: btn, baseColor: sw.color, pos: new THREE.Vector3(sw.x, sw.y + 0.07, sw.z + 0.07) };
     });
 
     // 4. Left Side Throttle Quadrant & Moving Throttle Lever (W / S)
-    const throttleTrack = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.36), consoleMat);
-    throttleTrack.position.set(-0.66, -0.60, 9.10);
+    const throttleTrack = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.34), consoleMat);
+    throttleTrack.position.set(-0.56, -0.44, 9.02);
     cockpit.add(throttleTrack);
 
     const throttlePivot = new THREE.Group();
-    throttlePivot.position.set(-0.66, -0.58, 9.12);
+    throttlePivot.position.set(-0.56, -0.42, 9.04);
     const throttleStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.22, 8), metalMat);
     throttleStem.position.y = 0.10;
-    const throttleHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.14, 10), frameMat);
+    const throttleHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.16, 10), frameMat);
     throttleHandle.rotation.z = Math.PI / 2;
     throttleHandle.position.y = 0.20;
     throttlePivot.add(throttleStem, throttleHandle);
     cockpit.add(throttlePivot);
     cockpitAnim.throttleLeverPivot = throttlePivot;
 
-    // 5. Right Side Flight Control Stick / Joystick (Moves with Arrows/Joystick & Trigger Pulses on Space!)
+    // 5. Prominent X-Wing Steering Yoke / Control Stick (Moves visibly Left/Right/Up/Down as you steer!)
     const stickPivot = new THREE.Group();
-    stickPivot.position.set(0.56, -0.68, 9.14);
+    stickPivot.position.set(0.42, -0.48, 9.04);
 
-    const stickShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.34, 10), frameMat);
-    stickShaft.position.y = 0.16;
-    const stickGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.034, 0.14, 10), consoleMat);
-    stickGrip.position.y = 0.29;
+    const stickShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.26, 10), frameMat);
+    stickShaft.position.y = 0.12;
+    const yokeBar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.042, 0.045), metalMat);
+    yokeBar.position.y = 0.23;
+    const rightGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.030, 0.14, 10), consoleMat);
+    rightGrip.position.set(0.11, 0.28, 0);
+    const leftGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.030, 0.14, 10), consoleMat);
+    leftGrip.position.set(-0.11, 0.28, 0);
     const triggerMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
-    const triggerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.045, 0.05), triggerMat);
-    triggerMesh.position.set(0, 0.31, -0.045);
-    stickPivot.add(stickShaft, stickGrip, triggerMesh);
+    const triggerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.048, 0.055), triggerMat);
+    triggerMesh.position.set(0.11, 0.31, -0.045);
+    stickPivot.add(stickShaft, yokeBar, rightGrip, leftGrip, triggerMesh);
     cockpit.add(stickPivot);
 
     cockpitAnim.flightStickPivot = stickPivot;
     cockpitAnim.fireTriggerMesh = triggerMesh;
 
-    // 6. Animated 3D Pilot Hands (Right hand grips Flight Stick; Left hand operates Throttle & Console Switches!)
+    // 6. Clearly Visible Animated 3D Pilot Hands (Right hand steers the Yoke & fires; Left hand works Throttle & Buttons!)
     const rightHand = buildPilotGlovedHand(true);
-    rightHand.position.set(0.01, 0.27, 0.05);
+    rightHand.scale.set(1.18, 1.18, 1.18);
+    rightHand.position.set(0.12, 0.27, 0.06);
     stickPivot.add(rightHand);
     cockpitAnim.rightHand = rightHand;
 
     const leftHand = buildPilotGlovedHand(false);
-    leftHand.position.set(-0.66, -0.35, 9.16);
+    leftHand.scale.set(1.18, 1.18, 1.18);
+    leftHand.position.set(-0.56, -0.20, 9.08);
     cockpit.add(leftHand);
     cockpitAnim.leftHand = leftHand;
 
@@ -1004,19 +1048,19 @@ const NUM_SEGMENTS = 18;
 
 const wallMat = new THREE.MeshStandardMaterial({
     map: deathStarGreebleTex,
-    color: 0xb0b8c2,
-    roughness: 0.78,
+    color: 0x2979ff,
+    roughness: 0.72,
     metalness: 0.38
 });
 const panelMat = new THREE.MeshStandardMaterial({
     map: deathStarGreebleTex,
-    color: 0x8f98a3,
-    roughness: 0.68,
+    color: 0x1e88e5,
+    roughness: 0.65,
     metalness: 0.48
 });
 const darkGreebleMat = new THREE.MeshStandardMaterial({
-    color: 0x3b424c,
-    roughness: 0.75,
+    color: 0x0d3b75,
+    roughness: 0.72,
     metalness: 0.52
 });
 const floorStreakMat = new THREE.MeshBasicMaterial({ color: 0xd7dde6 });
@@ -3101,9 +3145,9 @@ function animate(now) {
 
         // Left Pilot Hand rests on throttle OR reaches smoothly to press the exact console switch!
         if (cockpitAnim.leftHand) {
-            const restX = -0.66;
-            const restY = -0.36;
-            const restZ = 9.16 - (speedRatio - 0.5) * 0.14;
+            const restX = -0.56;
+            const restY = -0.20;
+            const restZ = 9.08 - (speedRatio - 0.5) * 0.14;
 
             let targetLX = restX;
             let targetLY = restY;

@@ -288,8 +288,9 @@ body, html {
     display: flex;
     justify-content: center;
     align-items: stretch;
-    gap: 24px;
-    padding: 16px 40px 22px;
+    gap: 16px;
+    padding: 6px 24px 10px;
+    opacity: 0.86;
 }
 
 .dash-panel {
