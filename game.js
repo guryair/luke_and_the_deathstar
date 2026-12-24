@@ -974,7 +974,7 @@ function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayer
     return xwing;
 }
 
-function buildPilotGlovedHand(isRight = true) {
+function buildPilotGlovedHand(isRight = true, gripMode = 'THROTTLE') {
     // Anatomically sculpted human pilot arm & hand matching Luke Skywalker's Episode IV Rebel Pilot Suit!
     const handGroup = new THREE.Group();
     const s = isRight ? 1 : -1;
@@ -1012,114 +1012,132 @@ function buildPilotGlovedHand(isRight = true) {
     });
 
     // 1. Sculpted Human Forearm in Weathered Orange Rebel Flight Suit (wider near elbow, tapered at wrist)
-    const forearmGeo = new THREE.CylinderGeometry(0.052, 0.074, 0.36, 16);
+    const forearmGeo = new THREE.CylinderGeometry(0.048, 0.070, 0.36, 16);
     forearmGeo.rotateX(Math.PI / 2);
     const forearm = new THREE.Mesh(forearmGeo, sleeveMat);
-    forearm.position.set(s * 0.045, -0.055, 0.25);
-    forearm.rotation.y = s * 0.16;
+    forearm.position.set(s * 0.05, -0.055, 0.25);
+    forearm.rotation.y = s * 0.18;
     forearm.rotation.x = 0.22;
     handGroup.add(forearm);
 
     // Rounded Elbow Joint & Upper Arm receding naturally toward pilot's shoulder
-    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.072, 14, 12), sleeveMat);
-    elbow.position.set(s * 0.08, -0.105, 0.43);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 12), sleeveMat);
+    elbow.position.set(s * 0.09, -0.105, 0.43);
     handGroup.add(elbow);
 
-    const upperArmGeo = new THREE.CylinderGeometry(0.074, 0.086, 0.34, 14);
+    const upperArmGeo = new THREE.CylinderGeometry(0.070, 0.082, 0.34, 14);
     upperArmGeo.rotateX(Math.PI / 2);
     const upperArm = new THREE.Mesh(upperArmGeo, sleeveMat);
-    upperArm.position.set(s * 0.13, -0.14, 0.58);
+    upperArm.position.set(s * 0.14, -0.14, 0.58);
     upperArm.rotation.y = s * 0.26;
     upperArm.rotation.x = 0.12;
     handGroup.add(upperArm);
 
     // Iconic Luke Skywalker White Sleeve Ribbing / Forearm Comm-Pad Detail
-    const sleeveBand = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.067, 0.032, 14).rotateX(Math.PI / 2), whiteStrapMat);
-    sleeveBand.position.set(s * 0.05, -0.062, 0.28);
-    sleeveBand.rotation.y = s * 0.16;
+    const sleeveBand = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.063, 0.032, 14).rotateX(Math.PI / 2), whiteStrapMat);
+    sleeveBand.position.set(s * 0.055, -0.062, 0.28);
+    sleeveBand.rotation.y = s * 0.18;
     sleeveBand.rotation.x = 0.22;
     handGroup.add(sleeveBand);
 
     if (!isRight) {
         // Rebel pilot wrist comm-unit on Luke's left forearm
-        const commBox = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.022, 0.075), commPadMat);
-        commBox.position.set(-0.028, 0.008, 0.19);
-        commBox.rotation.y = -0.16;
+        const commBox = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.022, 0.072), commPadMat);
+        commBox.position.set(-0.032, 0.008, 0.19);
+        commBox.rotation.y = -0.18;
         commBox.rotation.x = 0.22;
         handGroup.add(commBox);
     }
 
     // 2. Flared Black Leather Pilot Glove Gauntlet Cuff over the wrist
-    const gauntletGeo = new THREE.CylinderGeometry(0.054, 0.066, 0.11, 16);
+    const gauntletGeo = new THREE.CylinderGeometry(0.048, 0.060, 0.105, 16);
     gauntletGeo.rotateX(Math.PI / 2);
     const gauntlet = new THREE.Mesh(gauntletGeo, leatherMat);
-    gauntlet.position.set(s * 0.012, -0.016, 0.075);
-    gauntlet.rotation.x = 0.12;
+    gauntlet.position.set(s * 0.015, -0.015, 0.078);
+    gauntlet.rotation.x = 0.10;
     handGroup.add(gauntlet);
 
-    // 3. Anatomically Rounded Palm & Padded Leather Knuckle Guard
-    const palmGeo = new THREE.SphereGeometry(0.064, 16, 14);
-    palmGeo.scale(1.08, 0.62, 1.18);
-    const palm = new THREE.Mesh(palmGeo, leatherMat);
-    palm.position.set(0, -0.004, -0.018);
-    handGroup.add(palm);
+    // 3. Hand & Fingers oriented specifically for natural Vertical Stick Grip vs Horizontal Throttle Grip!
+    const wristPivot = new THREE.Group();
+    if (gripMode === 'STICK') {
+        // Natural Vertical Flight-Stick Grip: palm wraps around the right side of the vertical stick, fingers curl around the front (-Z), thumb rests on top!
+        wristPivot.rotation.z = s * (Math.PI / 2) * 0.88;
+        wristPivot.position.set(-s * 0.005, 0.0, 0.01);
+    }
+    handGroup.add(wristPivot);
 
-    const knuckleBarGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.115, 10);
+    // Anatomically Rounded Palm & Padded Leather Knuckle Guard
+    const palmGeo = new THREE.SphereGeometry(0.056, 16, 14);
+    palmGeo.scale(1.06, 0.56, 1.12);
+    const palm = new THREE.Mesh(palmGeo, leatherMat);
+    palm.position.set(0, 0.012, -0.012);
+    wristPivot.add(palm);
+
+    const knuckleBarGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.102, 10);
     knuckleBarGeo.rotateZ(Math.PI / 2);
     const knuckleBar = new THREE.Mesh(knuckleBarGeo, knuckleMat);
-    knuckleBar.position.set(0, 0.014, -0.072);
-    handGroup.add(knuckleBar);
+    knuckleBar.position.set(0, 0.020, -0.062);
+    wristPivot.add(knuckleBar);
 
-    // 4. Four Articulated Multi-Segment Human Fingers (Proximal + Distal Phalanges curled naturally)
-    const fingerLengths = [0.054, 0.060, 0.056, 0.044]; // Index, Middle, Ring, Pinky
+    // 4. Four Articulated Multi-Segment Human Fingers wrapping tightly around the stick/throttle cylinder!
+    const fingerLengths = [0.056, 0.062, 0.058, 0.046]; // Index, Middle, Ring, Pinky
+    const curl1 = gripMode === 'STICK' ? 0.82 : 0.55;
+    const curl2 = gripMode === 'STICK' ? 1.05 : 0.78;
+
     for (let f = 0; f < 4; f++) {
         const idx = isRight ? f : (3 - f);
-        const fx = -0.042 + f * 0.028;
+        const fx = -0.039 + f * 0.026;
         const len = fingerLengths[idx];
 
         const fPivot = new THREE.Group();
-        fPivot.position.set(fx, 0.006, -0.078);
-        fPivot.rotation.x = 0.42 + idx * 0.04;
+        fPivot.position.set(fx, 0.015, -0.065);
+        fPivot.rotation.x = curl1 + idx * 0.04;
 
         // Proximal finger segment
-        const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0125, len * 0.58, 10).rotateX(Math.PI / 2), leatherMat);
-        seg1.position.z = -len * 0.29;
+        const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0105, 0.0118, len * 0.56, 10).rotateX(Math.PI / 2), leatherMat);
+        seg1.position.z = -len * 0.28;
         fPivot.add(seg1);
 
         // Middle knuckle joint
-        const joint = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 8, 8), knuckleMat);
-        joint.position.z = -len * 0.58;
+        const joint = new THREE.Mesh(new THREE.SphereGeometry(0.0105, 8, 8), knuckleMat);
+        joint.position.z = -len * 0.56;
         fPivot.add(joint);
 
-        // Distal finger tip curling inward around grip
+        // Distal finger tip curling snugly around the grip cylinder
         const tipPivot = new THREE.Group();
-        tipPivot.position.z = -len * 0.58;
-        tipPivot.rotation.x = 0.65;
-        const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.011, len * 0.48, 10).rotateX(Math.PI / 2), leatherMat);
+        tipPivot.position.z = -len * 0.56;
+        tipPivot.rotation.x = curl2;
+        const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.0088, 0.0102, len * 0.48, 10).rotateX(Math.PI / 2), leatherMat);
         seg2.position.z = -len * 0.24;
-        const tipCap = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 8, 8), leatherMat);
+        const tipCap = new THREE.Mesh(new THREE.SphereGeometry(0.0088, 8, 8), leatherMat);
         tipCap.position.z = -len * 0.48;
         tipPivot.add(seg2, tipCap);
         fPivot.add(tipPivot);
 
-        handGroup.add(fPivot);
+        wristPivot.add(fPivot);
     }
 
-    // 5. Articulated Opposable Human Thumb
+    // 5. Articulated Opposable Human Thumb (rests naturally on top of the stick head / side of throttle!)
     const thumbPivot = new THREE.Group();
-    thumbPivot.position.set(-s * 0.058, -0.004, -0.022);
-    thumbPivot.rotation.y = s * 0.52;
-    thumbPivot.rotation.x = 0.25;
+    if (gripMode === 'STICK') {
+        thumbPivot.position.set(-s * 0.052, 0.012, -0.016);
+        thumbPivot.rotation.y = s * 0.35;
+        thumbPivot.rotation.x = 0.42;
+    } else {
+        thumbPivot.position.set(-s * 0.052, 0.004, -0.018);
+        thumbPivot.rotation.y = s * 0.52;
+        thumbPivot.rotation.x = 0.28;
+    }
 
-    const thumbSeg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.044, 10).rotateX(Math.PI / 2), leatherMat);
-    thumbSeg1.position.z = -0.022;
-    const thumbSeg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.036, 10).rotateX(Math.PI / 2), leatherMat);
-    thumbSeg2.position.set(s * 0.008, -0.006, -0.056);
+    const thumbSeg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.042, 10).rotateX(Math.PI / 2), leatherMat);
+    thumbSeg1.position.z = -0.021;
+    const thumbSeg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.012, 0.034, 10).rotateX(Math.PI / 2), leatherMat);
+    thumbSeg2.position.set(s * 0.008, -0.006, -0.052);
     thumbSeg2.rotation.y = -s * 0.28;
-    const thumbTip = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), leatherMat);
-    thumbTip.position.set(s * 0.013, -0.008, -0.072);
+    const thumbTip = new THREE.Mesh(new THREE.SphereGeometry(0.010, 8, 8), leatherMat);
+    thumbTip.position.set(s * 0.013, -0.008, -0.068);
     thumbPivot.add(thumbSeg1, thumbSeg2, thumbTip);
-    handGroup.add(thumbPivot);
+    wristPivot.add(thumbPivot);
 
     return handGroup;
 }
@@ -1253,42 +1271,45 @@ function buildFirstPersonCockpitInterior() {
     cockpit.add(throttlePivot);
     cockpitAnim.throttleLeverPivot = throttlePivot;
 
-    // 5. Realistic Sculpted X-Wing Flight Yoke / Steering Column
+    // 5. Realistic Contoured X-Wing HOTAS Fighter Control Stick (Right hand wraps naturally around vertical grip!)
     const stickPivot = new THREE.Group();
-    stickPivot.position.set(0.42, -0.48, 9.04);
+    stickPivot.position.set(0.42, -0.50, 9.04);
 
-    const stickShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.036, 0.26, 12), frameMat);
-    stickShaft.position.y = 0.12;
-    const yokeBar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.038, 0.044), metalMat);
-    yokeBar.position.y = 0.23;
-    const rightGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.14, 12), gripRubberMat);
-    rightGrip.position.set(0.11, 0.28, 0);
-    const leftGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.14, 12), gripRubberMat);
-    leftGrip.position.set(-0.11, 0.28, 0);
+    // Base rubber dust boot & gimbal collar
+    const bootMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 0.08, 14), gripRubberMat);
+    bootMesh.position.y = 0.03;
+    const stickShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.16, 12), metalMat);
+    stickShaft.position.y = 0.11;
+    // Ergonomic vertical contoured flight stick grip
+    const stickGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.030, 0.17, 14), gripRubberMat);
+    stickGrip.position.y = 0.25;
+    // Top sculpted stick head with thumb rest & glowing red laser trigger on front
+    const stickHead = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.055, 0.078), frameMat);
+    stickHead.position.set(0, 0.34, -0.012);
     const triggerMat = new THREE.MeshStandardMaterial({
         color: 0xd50000,
         emissive: 0x8b0000,
         emissiveIntensity: 0.45,
         roughness: 0.35
     });
-    const triggerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.046, 0.052), triggerMat);
-    triggerMesh.position.set(0.11, 0.31, -0.042);
-    stickPivot.add(stickShaft, yokeBar, rightGrip, leftGrip, triggerMesh);
+    const triggerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.048, 0.038), triggerMat);
+    triggerMesh.position.set(0, 0.30, -0.052);
+    stickPivot.add(bootMesh, stickShaft, stickGrip, stickHead, triggerMesh);
     cockpit.add(stickPivot);
 
     cockpitAnim.flightStickPivot = stickPivot;
     cockpitAnim.fireTriggerMesh = triggerMesh;
 
-    // 6. Sculpted Human Pilot Hands (Luke Skywalker's Orange Flight Suit + Black Leather Gauntlet Gloves!)
-    const rightHand = buildPilotGlovedHand(true);
-    rightHand.scale.set(1.22, 1.22, 1.22);
-    rightHand.position.set(0.12, 0.27, 0.06);
+    // 6. Sculpted Human Pilot Hands (Right hand wraps sideways around vertical stick; Left hand rests palm-down on horizontal throttle!)
+    const rightHand = buildPilotGlovedHand(true, 'STICK');
+    rightHand.scale.set(1.18, 1.18, 1.18);
+    rightHand.position.set(0.038, 0.255, 0.026);
     stickPivot.add(rightHand);
     cockpitAnim.rightHand = rightHand;
 
-    const leftHand = buildPilotGlovedHand(false);
-    leftHand.scale.set(1.22, 1.22, 1.22);
-    leftHand.position.set(-0.56, -0.20, 9.08);
+    const leftHand = buildPilotGlovedHand(false, 'THROTTLE');
+    leftHand.scale.set(1.18, 1.18, 1.18);
+    leftHand.position.set(-0.56, -0.21, 9.06);
     cockpit.add(leftHand);
     cockpitAnim.leftHand = leftHand;
 
