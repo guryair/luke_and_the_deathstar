@@ -782,6 +782,9 @@ const trenchSegments = [];
 const shipGroup = new THREE.Group();
 scene.add(shipGroup);
 const engineGlowMeshes = [];
+const playerCannonTips = [];
+const playerCannonFlashes = [];
+let cannonFlashTimer = 0;
 let wingmanLeftGroup = null;
 let wingmanRightGroup = null;
 
@@ -891,8 +894,8 @@ function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayer
         wingPivot.position.set(cfg.side * 0.58, cfg.vSign * 0.2, 0.75);
         wingPivot.rotation.z = cfg.angle;
 
-        // Tapered S-Foil Wing Blade
-        const wingSpan = 3.55;
+        // Tapered S-Foil Wing Blade (slightly tighter span in First-Person cockpit so all 4 cannon tips are visible in frame!)
+        const wingSpan = isPlayerCockpit ? 2.55 : 3.55;
         const wingGeo = new THREE.BoxGeometry(wingSpan, 0.11, 1.65);
         const wingMesh = new THREE.Mesh(wingGeo, hullMat);
         wingMesh.position.set(cfg.side * (wingSpan / 2), 0, 0);
@@ -967,6 +970,23 @@ function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayer
         const tipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), tipGlowMat);
         tipMesh.position.set(cfg.side * wingSpan, 0, -4.52);
         wingPivot.add(tipMesh);
+
+        if (isPlayerCockpit) {
+            playerCannonTips.push(tipMesh);
+            const flashMat = new THREE.SpriteMaterial({
+                map: fireGlowTex,
+                color: 0x00ff88,
+                transparent: true,
+                opacity: 0,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const flashSprite = new THREE.Sprite(flashMat);
+            flashSprite.position.set(cfg.side * wingSpan, 0, -4.62);
+            flashSprite.scale.set(0.85, 0.85, 1);
+            wingPivot.add(flashSprite);
+            playerCannonFlashes.push(flashSprite);
+        }
 
         xwing.add(wingPivot);
     });
@@ -2181,19 +2201,33 @@ function firePlayerWeapon() {
 
     const targetVec = new THREE.Vector3(targetX, targetY, targetZ);
 
-    // Spawn from the 4 First-Person X-Wing S-Foil wingtip laser cannons
-    const wingOrigins = [
-        new THREE.Vector3(state.shipX - 3.9, state.shipY + 0.55, 6.2),
-        new THREE.Vector3(state.shipX + 3.9, state.shipY + 0.55, 6.2),
-        new THREE.Vector3(state.shipX - 3.9, state.shipY - 1.75, 6.2),
-        new THREE.Vector3(state.shipX + 3.9, state.shipY - 1.75, 6.2)
-    ];
+    // Compute the EXACT real-time 3D world positions of the 4 X-Wing wingtip laser cannon muzzles!
+    shipGroup.updateMatrixWorld(true);
+    const wingOrigins = playerCannonTips.length === 4
+        ? playerCannonTips.map(tip => tip.getWorldPosition(new THREE.Vector3()))
+        : [
+            new THREE.Vector3(state.shipX - 2.9, state.shipY + 0.35, 6.2),
+            new THREE.Vector3(state.shipX + 2.9, state.shipY + 0.35, 6.2),
+            new THREE.Vector3(state.shipX - 2.9, state.shipY - 1.55, 6.2),
+            new THREE.Vector3(state.shipX + 2.9, state.shipY - 1.55, 6.2)
+        ];
 
+    // Trigger bright green muzzle flash right on all 4 wingtip cannons!
+    cannonFlashTimer = 0.085;
+    playerCannonFlashes.forEach(fl => {
+        fl.material.opacity = 0.95;
+        const s = 0.85 + Math.random() * 0.35;
+        fl.scale.set(s, s, 1);
+    });
+
+    const boltLen = 7.2;
     wingOrigins.forEach(origin => {
-        const bolt = createRealisticLaserBolt(0x00e676, 7.2, 0.085);
-        bolt.position.copy(origin);
+        const bolt = createRealisticLaserBolt(0x00e676, boltLen, 0.085);
+        const dirUnit = new THREE.Vector3().subVectors(targetVec, origin).normalize();
+        // Start the tail of the laser bolt right at the cannon muzzle tip!
+        bolt.position.copy(origin).addScaledVector(dirUnit, boltLen * 0.45);
         bolt.lookAt(targetVec);
-        const velocity = new THREE.Vector3().subVectors(targetVec, origin).normalize().multiplyScalar(320);
+        const velocity = dirUnit.multiplyScalar(320);
         bolt.userData = { velocity, damage: 1 };
         scene.add(bolt);
         playerLasers.push(bolt);
@@ -3536,6 +3570,13 @@ function animate(now) {
         }
         if (cockpitAnim.fireRecoil > 0) {
             cockpitAnim.fireRecoil = Math.max(0, cockpitAnim.fireRecoil - 7.5 * dt);
+        }
+        if (cannonFlashTimer > 0) {
+            cannonFlashTimer = Math.max(0, cannonFlashTimer - dt);
+            const alpha = cannonFlashTimer / 0.085;
+            playerCannonFlashes.forEach(fl => {
+                fl.material.opacity = alpha * 0.95;
+            });
         }
         if (cockpitAnim.fireTriggerMesh) {
             cockpitAnim.fireTriggerMesh.material.color.setHex(
