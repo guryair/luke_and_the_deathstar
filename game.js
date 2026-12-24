@@ -399,9 +399,92 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.62;
+renderer.toneMappingExposure = 0.72;
 renderer.outputEncoding = THREE.sRGBEncoding;
 container.appendChild(renderer.domElement);
+
+// --- Procedural PBR Space/Studio Environment Map (Gives REAL Metallic Reflections on X-Wing, TIEs, Trench & Cockpit!) ---
+(function buildSpaceEnvironmentMap() {
+    try {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envScene = new THREE.Scene();
+        envScene.background = new THREE.Color(0x03060c);
+
+        // Overhead warm studio/sun key panel + cool space bounce panels for crisp specular reflections on metal
+        const keyPanel = new THREE.Mesh(
+            new THREE.PlaneGeometry(40, 40),
+            new THREE.MeshBasicMaterial({ color: 0xffe8cc, side: THREE.DoubleSide })
+        );
+        keyPanel.position.set(-30, 35, 20);
+        keyPanel.lookAt(0, 0, 0);
+        envScene.add(keyPanel);
+
+        const coolRim = new THREE.Mesh(
+            new THREE.PlaneGeometry(50, 30),
+            new THREE.MeshBasicMaterial({ color: 0x2c5c94, side: THREE.DoubleSide })
+        );
+        coolRim.position.set(35, 10, -25);
+        coolRim.lookAt(0, 0, 0);
+        envScene.add(coolRim);
+
+        const floorBounce = new THREE.Mesh(
+            new THREE.PlaneGeometry(60, 60),
+            new THREE.MeshBasicMaterial({ color: 0x10223b, side: THREE.DoubleSide })
+        );
+        floorBounce.position.set(0, -30, 0);
+        floorBounce.rotation.x = -Math.PI / 2;
+        envScene.add(floorBounce);
+
+        const envRT = pmrem.fromScene(envScene, 0.04);
+        scene.environment = envRT.texture;
+        pmrem.dispose();
+    } catch (e) {}
+})();
+
+// --- Reusable Soft Radial Glow & Smoke Textures (For Photorealistic Explosions, Stars & Laser Halos) ---
+function createRadialSpriteTexture(innerColor, midColor, outerColor) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+    grad.addColorStop(0, innerColor);
+    grad.addColorStop(0.32, midColor);
+    grad.addColorStop(0.7, outerColor);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(canvas);
+}
+
+const fireGlowTex = createRadialSpriteTexture('rgba(255,255,240,1)', 'rgba(255,155,40,0.85)', 'rgba(180,35,0,0.22)');
+const smokePuffTex = createRadialSpriteTexture('rgba(45,50,58,0.65)', 'rgba(24,28,34,0.45)', 'rgba(10,12,16,0.12)');
+const starSpriteTex = createRadialSpriteTexture('rgba(255,255,255,1)', 'rgba(210,230,255,0.75)', 'rgba(120,170,255,0.15)');
+
+// Helper: Photorealistic Star Wars Laser Bolt (White-Hot Core + Additive Plasma Glow Sheath)
+function createRealisticLaserBolt(glowHex, length = 6.5, coreRadius = 0.085) {
+    const group = new THREE.Group();
+
+    const coreGeo = new THREE.CylinderGeometry(coreRadius, coreRadius, length, 8);
+    coreGeo.rotateX(Math.PI / 2);
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    group.add(coreMesh);
+
+    const haloGeo = new THREE.CylinderGeometry(coreRadius * 2.4, coreRadius * 2.4, length * 1.08, 10);
+    haloGeo.rotateX(Math.PI / 2);
+    const haloMat = new THREE.MeshBasicMaterial({
+        color: glowHex,
+        transparent: true,
+        opacity: 0.68,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+    });
+    const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+    group.add(haloMesh);
+
+    return group;
+}
 
 // Lighting (Dark, Moody Cinematic Star Wars Trench Lighting)
 const ambientLight = new THREE.AmbientLight(0x28364a, 0.28);
@@ -747,36 +830,32 @@ function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayer
     rearBlock.position.set(0, -0.05, 0.8);
     xwing.add(rearBlock);
 
-    // Tapered Hexagonal Nose Fuselage pointing forward (-Z) — compact on First-Person cockpit so it isn't overly long!
-    const fuselageLen = isPlayerCockpit ? 3.2 : 6.8;
-    const fuselageZ = isPlayerCockpit ? -2.05 : -3.7;
-    const noseTipZ = isPlayerCockpit ? -3.95 : -7.45;
-    const stripeLen = isPlayerCockpit ? 2.3 : 4.6;
-    const stripeZ = isPlayerCockpit ? -1.85 : -3.2;
+    // Tapered Hexagonal Nose Fuselage pointing forward (-Z) — hidden in First-Person cockpit so it never blocks enemy ships!
+    if (!isPlayerCockpit) {
+        const fuselageGeo = new THREE.CylinderGeometry(0.24, 0.72, 6.8, 6);
+        fuselageGeo.rotateX(Math.PI / 2);
+        const fuselage = new THREE.Mesh(fuselageGeo, hullMat);
+        fuselage.position.set(0, -0.1, -3.7);
+        xwing.add(fuselage);
 
-    const fuselageGeo = new THREE.CylinderGeometry(0.24, 0.72, fuselageLen, 6);
-    fuselageGeo.rotateX(Math.PI / 2);
-    const fuselage = new THREE.Mesh(fuselageGeo, hullMat);
-    fuselage.position.set(0, -0.1, fuselageZ);
-    xwing.add(fuselage);
+        // Flat armored nose tip cone (Image 1 blunt wedge tip)
+        const noseTipGeo = new THREE.CylinderGeometry(0.12, 0.24, 0.75, 6);
+        noseTipGeo.rotateX(Math.PI / 2);
+        const noseTip = new THREE.Mesh(noseTipGeo, darkHullMat);
+        noseTip.position.set(0, -0.1, -7.45);
+        xwing.add(noseTip);
 
-    // Flat armored nose tip cone (Image 1 blunt wedge tip)
-    const noseTipGeo = new THREE.CylinderGeometry(0.12, 0.24, 0.75, 6);
-    noseTipGeo.rotateX(Math.PI / 2);
-    const noseTip = new THREE.Mesh(noseTipGeo, darkHullMat);
-    noseTip.position.set(0, -0.1, noseTipZ);
-    xwing.add(noseTip);
-
-    // Iconic Red-5 Twin Nose Stripes & Weathered Cheek Panels (Image 1)
-    [-0.28, 0.28].forEach(sx => {
-        const cheekStripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, stripeLen), stripeMat);
-        cheekStripe.position.set(sx, 0.26, stripeZ);
-        cheekStripe.rotation.y = sx < 0 ? -0.06 : 0.06;
-        xwing.add(cheekStripe);
-    });
-    const noseDetail = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, isPlayerCockpit ? 0.85 : 1.4), darkHullMat);
-    noseDetail.position.set(0, 0.24, isPlayerCockpit ? -2.95 : -5.6);
-    xwing.add(noseDetail);
+        // Iconic Red-5 Twin Nose Stripes & Weathered Cheek Panels (Image 1)
+        [-0.28, 0.28].forEach(sx => {
+            const cheekStripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 4.6), stripeMat);
+            cheekStripe.position.set(sx, 0.26, -3.2);
+            cheekStripe.rotation.y = sx < 0 ? -0.06 : 0.06;
+            xwing.add(cheekStripe);
+        });
+        const noseDetail = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 1.4), darkHullMat);
+        noseDetail.position.set(0, 0.24, -5.6);
+        xwing.add(noseDetail);
+    }
 
     // 2. Armored Cockpit Canopy (hidden on player's own ship so First-Person camera looks out cleanly!)
     if (!isPlayerCockpit) {
@@ -1282,19 +1361,39 @@ function createXWingCockpitModels() {
 }
 createXWingCockpitModels();
 
-// --- Build Starfield ---
+// --- Build Starfield (Photorealistic Soft Radial Stars with Natural Color Temperatures) ---
 let starGeo, starSystem;
 function createStarfield() {
     starGeo = new THREE.BufferGeometry();
-    const count = 1400;
+    const count = 1500;
     const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const palette = [
+        new THREE.Color(0xffffff),
+        new THREE.Color(0xcce4ff),
+        new THREE.Color(0xffe9c7),
+        new THREE.Color(0xa6c8ff)
+    ];
     for (let i = 0; i < count; i++) {
         positions[i * 3] = (Math.random() - 0.5) * 520;
-        positions[i * 3 + 1] = 24 + Math.random() * 320; // Crisp starry sky directly above the open trench (Image 4!)
+        positions[i * 3 + 1] = 24 + Math.random() * 320;
         positions[i * 3 + 2] = -Math.random() * 520;
+        const c = palette[i % palette.length];
+        colors[i * 3] = c.r;
+        colors[i * 3 + 1] = c.g;
+        colors[i * 3 + 2] = c.b;
     }
     starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.4, transparent: true, opacity: 0.92 });
+    starGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const starMat = new THREE.PointsMaterial({
+        map: starSpriteTex,
+        vertexColors: true,
+        size: 2.2,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+    });
     starSystem = new THREE.Points(starGeo, starMat);
     scene.add(starSystem);
 }
@@ -1404,27 +1503,38 @@ const deathStarGroup = new THREE.Group();
 scene.add(deathStarGroup);
 
 function createDeathStarBackdrop() {
-    const dsGeo = new THREE.SphereGeometry(110, 36, 36);
+    const dsGeo = new THREE.SphereGeometry(110, 48, 48);
     const dsMat = new THREE.MeshStandardMaterial({
-        color: 0x78909c,
-        roughness: 0.65,
-        metalness: 0.3
+        map: deathStarGreebleTex,
+        bumpMap: deathStarGreebleTex,
+        bumpScale: 1.6,
+        color: 0x87929e,
+        roughness: 0.72,
+        metalness: 0.45
     });
     const dsSphere = new THREE.Mesh(dsGeo, dsMat);
     deathStarGroup.add(dsSphere);
 
-    const eqGeo = new THREE.TorusGeometry(110.4, 1.6, 12, 64);
+    const eqGeo = new THREE.TorusGeometry(110.2, 1.5, 12, 72);
     eqGeo.rotateX(Math.PI / 2);
-    const eqMat = new THREE.MeshBasicMaterial({ color: 0x1c262b });
+    const eqMat = new THREE.MeshStandardMaterial({ color: 0x10161e, roughness: 0.9, metalness: 0.3 });
     const eqRing = new THREE.Mesh(eqGeo, eqMat);
     deathStarGroup.add(eqRing);
 
-    const dishGeo = new THREE.RingGeometry(14, 30, 32);
-    const dishMat = new THREE.MeshBasicMaterial({ color: 0x00e676, side: THREE.DoubleSide, transparent: true, opacity: 0.6 });
-    const dishRing = new THREE.Mesh(dishGeo, dishMat);
-    dishRing.position.set(-34, 38, 98);
-    dishRing.lookAt(-50, 60, 150);
-    deathStarGroup.add(dishRing);
+    // Concave metallic superlaser dish crater (photorealistic, no flat neon ring!)
+    const dishRimGeo = new THREE.RingGeometry(18, 28, 36);
+    const dishRimMat = new THREE.MeshStandardMaterial({ color: 0x5c6773, roughness: 0.65, metalness: 0.5, side: THREE.DoubleSide });
+    const dishRim = new THREE.Mesh(dishRimGeo, dishRimMat);
+    dishRim.position.set(-34, 38, 98);
+    dishRim.lookAt(-50, 60, 150);
+    deathStarGroup.add(dishRim);
+
+    const dishCoreGeo = new THREE.CircleGeometry(18, 36);
+    const dishCoreMat = new THREE.MeshStandardMaterial({ color: 0x2c343d, roughness: 0.8, metalness: 0.4, side: THREE.DoubleSide });
+    const dishCore = new THREE.Mesh(dishCoreGeo, dishCoreMat);
+    dishCore.position.set(-33.5, 37.5, 97.6);
+    dishCore.lookAt(-50, 60, 150);
+    deathStarGroup.add(dishCore);
 
     deathStarGroup.position.set(0, 34, -490);
 }
@@ -1914,14 +2024,14 @@ function spawnEnemy(customOpts = null) {
     const tieModel = createMovieTIEFighter(tier);
     enemyGroup.add(tieModel);
 
-    // Subtle HUD Target Bracket around enemy colored by Tier
-    const ringGeo = new THREE.RingGeometry(3.5, 3.8, 4);
+    // Subtle military HUD target bracket around enemy
+    const ringGeo = new THREE.RingGeometry(3.6, 3.74, 4);
     ringGeo.rotateZ(Math.PI / 4);
     const ringMat = new THREE.MeshBasicMaterial({
         color: tierCfg.bracketColor,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.65
+        opacity: 0.24
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     enemyGroup.add(ring);
@@ -2058,12 +2168,8 @@ function firePlayerWeapon() {
         new THREE.Vector3(state.shipX + 3.9, state.shipY - 1.75, 6.2)
     ];
 
-    const boltMat = new THREE.MeshBasicMaterial({ color: 0x00e676 });
-    const boltGeo = new THREE.CylinderGeometry(0.12, 0.12, 6.5, 6);
-    boltGeo.rotateX(Math.PI / 2);
-
     wingOrigins.forEach(origin => {
-        const bolt = new THREE.Mesh(boltGeo, boltMat);
+        const bolt = createRealisticLaserBolt(0x00e676, 7.2, 0.085);
         bolt.position.copy(origin);
         bolt.lookAt(targetVec);
         const velocity = new THREE.Vector3().subVectors(targetVec, origin).normalize().multiplyScalar(320);
@@ -2137,7 +2243,7 @@ function fireWingmenLasers() {
                 wShip.position.y,
                 wShip.position.z - 2.0
             );
-            const bolt = new THREE.Mesh(boltGeo, boltMat);
+            const bolt = createRealisticLaserBolt(0x00e676, 7.2, 0.09);
             bolt.position.copy(origin);
             bolt.lookAt(targetVec);
             const velocity = new THREE.Vector3().subVectors(targetVec, origin).normalize().multiplyScalar(335);
@@ -2690,9 +2796,9 @@ function spawnTurret() {
     });
     turretGroup.add(headPivot);
 
-    // Subtle Red-Orange Warning Target Ring around the turret
-    const ringGeo = new THREE.RingGeometry(2.8, 3.15, 16);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xff5722, side: THREE.DoubleSide, transparent: true, opacity: 0.65 });
+    // Subtle target ring around the turret
+    const ringGeo = new THREE.RingGeometry(2.85, 3.02, 16);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xff5722, side: THREE.DoubleSide, transparent: true, opacity: 0.24 });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.position.set(0, 2.1, 0);
     turretGroup.add(ring);
@@ -2725,27 +2831,40 @@ function spawnTurret() {
     turrets.push(turretGroup);
 }
 
-// --- Create 3D Explosion Particles ---
+// --- Create Photorealistic Volumetric Fire, Smoke & Spark Explosions (No Cartoony Cubes!) ---
 function createExplosion(pos, color = 0xff9100, count = 28, scale = 1) {
-    const geo = new THREE.BoxGeometry(0.45 * scale, 0.45 * scale, 0.45 * scale);
-    for (let i = 0; i < count; i++) {
-        const mat = new THREE.MeshBasicMaterial({
-            color: i % 2 === 0 ? color : 0xffea00,
+    const spriteCount = Math.min(count, 26);
+
+    // 1. Expanding fiery plasma clouds (AdditiveBlending glowing sprites)
+    for (let i = 0; i < spriteCount; i++) {
+        const isSmoke = i % 4 === 0 && count > 8;
+        const mat = new THREE.SpriteMaterial({
+            map: isSmoke ? smokePuffTex : fireGlowTex,
+            color: isSmoke ? 0x6b7280 : (i % 3 === 0 ? 0xfff3cc : color),
             transparent: true,
-            opacity: 1
+            opacity: isSmoke ? 0.55 : 0.95,
+            blending: isSmoke ? THREE.NormalBlending : THREE.AdditiveBlending,
+            depthWrite: false
         });
-        const p = new THREE.Mesh(geo, mat);
-        p.position.copy(pos);
-        p.userData = {
+        const sprite = new THREE.Sprite(mat);
+        sprite.position.copy(pos);
+        const baseScale = (isSmoke ? 2.6 : 1.9) * scale * (0.65 + Math.random() * 0.75);
+        sprite.scale.set(baseScale, baseScale, 1);
+
+        const speed = (isSmoke ? 16 : 34) * scale;
+        sprite.userData = {
             vel: new THREE.Vector3(
-                (Math.random() - 0.5) * 42 * scale,
-                (Math.random() - 0.5) * 42 * scale,
-                (Math.random() - 0.5) * 42 * scale
+                (Math.random() - 0.5) * speed,
+                (Math.random() - 0.5) * speed,
+                (Math.random() - 0.5) * speed
             ),
-            life: 1.0
+            life: 0.75 + Math.random() * 0.45,
+            maxLife: 1.1,
+            growRate: (isSmoke ? 3.8 : 2.2) * scale,
+            drag: isSmoke ? 0.94 : 0.97
         };
-        scene.add(p);
-        particles.push(p);
+        scene.add(sprite);
+        particles.push(sprite);
     }
 }
 
@@ -3598,11 +3717,7 @@ function animate(now) {
                 const worldPos = new THREE.Vector3();
                 tu.headPivot.getWorldPosition(worldPos);
 
-                const tBoltGeo = new THREE.CylinderGeometry(0.18, 0.18, 6.5, 6);
-                tBoltGeo.rotateX(Math.PI / 2);
-                const tBoltMat = new THREE.MeshBasicMaterial({ color: 0xff6d00 });
-
-                const tBolt = new THREE.Mesh(tBoltGeo, tBoltMat);
+                const tBolt = createRealisticLaserBolt(0xff5722, 7.2, 0.11);
                 tBolt.position.copy(worldPos);
                 const aimPos = new THREE.Vector3(
                     state.shipX + (Math.random() - 0.5) * 1.6,
@@ -3984,13 +4099,9 @@ function animate(now) {
                 u.fireTimer = u.fireInterval;
                 audio.playEnemyLaser();
 
-                const eBoltGeo = new THREE.CylinderGeometry(0.14, 0.14, 5.5, 6);
-                eBoltGeo.rotateX(Math.PI / 2);
-                const eBoltMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
-
-                // Twin laser bolts from the TIE fighter
+                // Twin photorealistic plasma laser bolts from the TIE fighter
                 [-0.6, 0.6].forEach(offsetX => {
-                    const eBolt = new THREE.Mesh(eBoltGeo, eBoltMat);
+                    const eBolt = createRealisticLaserBolt(u.tier === 4 ? 0x00e676 : 0xff1744, 6.2, 0.085);
                     eBolt.position.set(enemy.position.x + offsetX, enemy.position.y - 0.5, enemy.position.z);
 
                     // Aim slightly ahead of player's current position
@@ -4153,13 +4264,21 @@ function animate(now) {
         }
     }
 
-    // 9. Update Explosion Particles
+    // 9. Update Volumetric Explosion Fire, Smoke & Spark Particles
     for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.position.addScaledVector(p.userData.vel, dt);
-        p.userData.life -= 1.4 * dt;
-        p.material.opacity = Math.max(0, p.userData.life);
-        if (p.userData.life <= 0) {
+        const u = p.userData;
+        p.position.addScaledVector(u.vel, dt);
+        if (u.drag) {
+            u.vel.multiplyScalar(Math.pow(u.drag, dt * 60));
+        }
+        if (u.growRate) {
+            p.scale.x += u.growRate * dt;
+            p.scale.y += u.growRate * dt;
+        }
+        u.life -= 1.55 * dt;
+        p.material.opacity = Math.max(0, u.life);
+        if (u.life <= 0) {
             scene.remove(p);
             particles.splice(i, 1);
         }
