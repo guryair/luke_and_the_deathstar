@@ -1840,20 +1840,20 @@ function createMovieTIEFighter(tier = 1) {
     const tieGroup = new THREE.Group();
     const isVader = tier === 4;
 
-    // Image 2: Classic blue-grey TIE/ln Fighter for all regular enemies; Image 3: Metallic silver-grey TIE Advanced x1 for Darth Vader!
+    // Image 2: Classic blue-grey TIE/ln Fighter for all regular enemies; Stealth Black metallic TIE Advanced x1 for Darth Vader!
     const hullMat = new THREE.MeshStandardMaterial({
-        color: isVader ? 0xb4bec8 : 0x90a4b8,
-        metalness: isVader ? 0.62 : 0.48,
-        roughness: isVader ? 0.36 : 0.44
+        color: isVader ? 0x111419 : 0x90a4b8,
+        metalness: isVader ? 0.72 : 0.48,
+        roughness: isVader ? 0.30 : 0.44
     });
     const darkDetailMat = new THREE.MeshStandardMaterial({
-        color: 0x2a313a,
+        color: isVader ? 0x07090d : 0x2a313a,
         metalness: 0.55,
         roughness: 0.6
     });
     const darkPanelMat = new THREE.MeshStandardMaterial({
         map: tieSolarTex,
-        color: 0x22272f,
+        color: isVader ? 0x090b10 : 0x22272f,
         metalness: 0.35,
         roughness: 0.72
     });
@@ -3799,9 +3799,10 @@ function animate(now) {
             }
         }
 
-        // 4. Advance Toward the Thermal Exhaust Port (פתח הפליטה)
+        // 4. Advance Toward the Thermal Exhaust Port (פתח הפליטה) — capped at normal cruise speed (550) so flying at 1000 km/h takes the same arrival time!
         if (!state.explodingDeathStar && !state.bombInFlight) {
-            state.distanceToPort -= state.speed * 0.17 * dt;
+            const effectiveTravelSpeed = Math.min(state.speed, 550);
+            state.distanceToPort -= effectiveTravelSpeed * 0.17 * dt;
 
             // Update progress bar
             const progressPct = Math.min(100, Math.max(0, ((INITIAL_DISTANCE - Math.max(0, state.distanceToPort)) / INITIAL_DISTANCE) * 100));
