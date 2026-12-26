@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>לוק סקייווקר: המתקפה על כוכב המוות</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="intro_overlay.css">
     <!-- Three.js CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -213,10 +214,13 @@
         </div>
     </div>
 
+    <!-- Cinematic Opening Intro Caption (shown only during 3-act space battle & trench dive after clicking START) -->
+    <div id="intro-caption" class="hidden">צי המורדים מתקרב ותוקף את כוכב המוות! 🔥</div>
+
     <!-- Damage / Laser Flash Overlay -->
     <div id="flash-overlay"></div>
 
-    <!-- Start / Briefing Screen -->
+    <!-- Start / Briefing Screen (shown immediately; clicking START launches the 6.2s space battle intro!) -->
     <div id="start-screen" class="modal-screen">
         <div class="modal-card">
             <div class="starwars-subtitle">פרק IV - תקווה חדשה</div>
@@ -384,7 +388,7 @@
                 <button class="diff-btn" data-diff="hard">קשה (גל 10 חלליות ×3)</button>
             </div>
 
-            <button id="start-btn" class="action-btn">🚀 המראה לקרב (התחל משחק)</button>
+            <button id="start-btn" class="action-btn start-cta-pulse">🚀 START — המראה לקרב</button>
         </div>
     </div>
 
@@ -398,6 +402,9 @@
         </div>
     </div>
 
+    <script src="intro_music.js"></script>
+    <script src="intro_battle.js"></script>
+    <script src="ambient_battle.js"></script>
     <script src="game.js"></script>
 </body>
 </html>

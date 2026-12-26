@@ -1,0 +1,206 @@
+/* ==========================================================================
+   Cinematic Space-Battle & Trench-Entry Intro Overlay + START Reveal
+   Compatible with style.css z-index layers:
+     #game-container (1) < #cockpit-overlay (10) < #flash-overlay (15)
+     < letterbox bars (18) < #intro-caption (20) < #start-screen (30)
+   ========================================================================== */
+
+/* Smooth widescreen letterbox bars (collapsed by default, expand during intro) */
+body::before,
+body::after {
+    content: "";
+    position: fixed;
+    left: 0;
+    right: 0;
+    height: 0;
+    background: #000;
+    z-index: 18;
+    pointer-events: none;
+    opacity: 0;
+    transition:
+        height 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.5s ease-out;
+}
+
+body::before {
+    top: 0;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.75);
+}
+
+body::after {
+    bottom: 0;
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.75);
+}
+
+/* 1. Active Intro Battle & Trench-Dive State */
+body.intro-playing::before,
+body.intro-playing::after {
+    height: 7vh;
+    opacity: 1;
+}
+
+body.intro-playing #top-hud,
+body.intro-playing #bottom-dashboard,
+body.intro-playing #reticle-container,
+body.intro-playing #mobile-controls-overlay,
+body.intro-playing.mobile-mode #mobile-controls-overlay,
+body.intro-playing #force-banner,
+body.intro-playing #start-screen {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+/* Keep intro caption cleanly above the bottom letterbox bar */
+body.intro-playing #intro-caption {
+    bottom: calc(7vh + 18px);
+    opacity: 1;
+    visibility: visible;
+}
+
+/* Fade out intro caption once the dive finishes */
+body.intro-done #intro-caption {
+    opacity: 0;
+    visibility: hidden;
+}
+
+/* 2. Post-Intro START Screen Reveal */
+@keyframes introStartScreenReveal {
+    0% {
+        opacity: 0;
+        backdrop-filter: blur(0px);
+    }
+    100% {
+        opacity: 1;
+        backdrop-filter: blur(3px);
+    }
+}
+
+@keyframes introModalCardRise {
+    0% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.96);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+body.intro-done #start-screen:not(.hidden) {
+    animation: introStartScreenReveal 0.45s ease-out both;
+}
+
+body.intro-done #start-screen:not(.hidden) .modal-card {
+    animation: introModalCardRise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 3. Prominent Primary START Button (#start-btn & .start-cta-pulse) */
+@keyframes startCtaPulse {
+    0%, 100% {
+        box-shadow:
+            0 0 22px rgba(255, 193, 7, 0.6),
+            0 0 42px rgba(255, 152, 0, 0.25),
+            inset 0 1px 0 rgba(255, 255, 255, 0.55);
+        transform: scale(1);
+    }
+    50% {
+        box-shadow:
+            0 0 32px rgba(255, 213, 79, 0.92),
+            0 0 60px rgba(255, 160, 0, 0.42),
+            inset 0 1px 0 rgba(255, 255, 255, 0.75);
+        transform: scale(1.035);
+    }
+}
+
+#start-btn,
+.start-cta-pulse {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-width: 260px;
+    padding: 16px 44px;
+    font-size: 1.28rem;
+    font-weight: 900;
+    letter-spacing: 0.6px;
+    color: #080c16;
+    background: linear-gradient(135deg, #ffe082 0%, #ffd54f 45%, #ffa000 100%);
+    border: 2px solid #fff3c4;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow:
+        0 0 24px rgba(255, 193, 7, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+body.intro-done #start-btn,
+.start-cta-pulse {
+    animation: startCtaPulse 2s ease-in-out infinite;
+}
+
+#start-btn:hover,
+.start-cta-pulse:hover {
+    animation: none;
+    transform: scale(1.06);
+    filter: brightness(1.06);
+    box-shadow:
+        0 0 36px rgba(255, 213, 79, 0.95),
+        0 0 64px rgba(255, 160, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+#start-btn:active,
+.start-cta-pulse:active {
+    animation: none;
+    transform: scale(0.97);
+    filter: brightness(0.96);
+}
+
+#start-btn:focus-visible,
+.start-cta-pulse:focus-visible {
+    outline: 3px solid #00e5ff;
+    outline-offset: 4px;
+}
+
+/* Responsive mobile adjustments */
+@media (max-width: 720px), (pointer: coarse) {
+    body.intro-playing::before,
+    body.intro-playing::after {
+        height: 6vh;
+    }
+
+    body.intro-playing #intro-caption {
+        bottom: calc(6vh + 12px);
+        font-size: 0.88rem;
+        padding: 8px 18px;
+        max-width: 92vw;
+        text-align: center;
+    }
+
+    #start-btn,
+    .start-cta-pulse {
+        width: 100%;
+        min-width: 0;
+        padding: 15px 24px;
+        font-size: 1.12rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body::before,
+    body::after {
+        transition: none;
+    }
+
+    body.intro-done #start-screen:not(.hidden),
+    body.intro-done #start-screen:not(.hidden) .modal-card,
+    body.intro-done #start-btn,
+    .start-cta-pulse {
+        animation: none;
+    }
+}

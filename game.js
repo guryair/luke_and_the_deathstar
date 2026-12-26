@@ -381,6 +381,8 @@ const forceBanner = document.getElementById('force-banner');
 const enterBadge = document.getElementById('enter-badge');
 const computerScreen = document.getElementById('computer-screen');
 const flashOverlay = document.getElementById('flash-overlay');
+const cockpitOverlay = document.getElementById('cockpit-overlay');
+const introCaption = document.getElementById('intro-caption');
 const startScreen = document.getElementById('start-screen');
 const endScreen = document.getElementById('end-screen');
 const endTitle = document.getElementById('end-title');
@@ -1416,9 +1418,9 @@ function createStarfield() {
         new THREE.Color(0xa6c8ff)
     ];
     for (let i = 0; i < count; i++) {
-        positions[i * 3] = (Math.random() - 0.5) * 520;
-        positions[i * 3 + 1] = 24 + Math.random() * 320;
-        positions[i * 3 + 2] = -Math.random() * 520;
+        positions[i * 3] = (Math.random() - 0.5) * 640;
+        positions[i * 3 + 1] = 36 + Math.random() * 340;
+        positions[i * 3 + 2] = -Math.random() * 580;
         const c = palette[i % palette.length];
         colors[i * 3] = c.r;
         colors[i * 3 + 1] = c.g;
@@ -1440,12 +1442,14 @@ function createStarfield() {
 }
 createStarfield();
 
-// --- Build Movie-Accurate Death Star Trench Segments (Image 4 Look, Exact Same Width/Height/Length!) ---
+// --- Build Movie-Accurate Death Star Surface & Carved Trench Segments (Trench IS ON the Death Star!) ---
 const TRENCH_WIDTH = 42;
 const TRENCH_HEIGHT = 28;
 const TRENCH_FLOOR_Y = -10;
+const TRENCH_TOP_Y = TRENCH_FLOOR_Y + TRENCH_HEIGHT; // +18: vast exterior surface of the Death Star!
 const SEGMENT_LENGTH = 25;
-const NUM_SEGMENTS = 18;
+const NUM_SEGMENTS = 26;
+const TRENCH_WRAP_Z = 75; // Extends behind/under the high aerial intro camera so there is ZERO near-edge slab cutoff!
 
 const wallMat = new THREE.MeshStandardMaterial({
     map: deathStarGreebleTex,
@@ -1463,26 +1467,41 @@ const panelMat = new THREE.MeshStandardMaterial({
     roughness: 0.66,
     metalness: 0.58
 });
+const surfaceDeckMat = new THREE.MeshStandardMaterial({
+    map: deathStarGreebleTex,
+    bumpMap: deathStarGreebleTex,
+    bumpScale: 0.48,
+    color: 0x324b6b,
+    roughness: 0.70,
+    metalness: 0.50
+});
 const darkGreebleMat = new THREE.MeshStandardMaterial({
     color: 0x102036,
     roughness: 0.7,
     metalness: 0.62
 });
+const surfaceTowerMat = new THREE.MeshStandardMaterial({
+    map: deathStarGreebleTex,
+    color: 0x283e5a,
+    roughness: 0.68,
+    metalness: 0.54
+});
 const floorStreakMat = new THREE.MeshBasicMaterial({ color: 0xd7dde6 });
+const surfaceBeaconMat = new THREE.MeshBasicMaterial({ color: 0x90caf9 });
 
-function createTrenchSegment(zPos) {
+function createTrenchSegment(zPos, segIndex = 0) {
     const seg = new THREE.Group();
     seg.position.z = zPos;
 
     const wallCenterY = TRENCH_FLOOR_Y + TRENCH_HEIGHT / 2;
 
-    // Textured Industrial Floor
+    // Textured Industrial Trench Floor
     const floorGeo = new THREE.BoxGeometry(TRENCH_WIDTH, 1.5, SEGMENT_LENGTH - 0.15);
     const floor = new THREE.Mesh(floorGeo, wallMat);
     floor.position.set(0, TRENCH_FLOOR_Y, 0);
     seg.add(floor);
 
-    // Longitudinal Trench Floor Conduits & High-Speed Motion Lines (Image 4 floor detail!)
+    // Longitudinal Trench Floor Conduits & High-Speed Motion Lines
     [-12, -5.5, 0, 5.5, 12].forEach(fx => {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, SEGMENT_LENGTH - 0.4), darkGreebleMat);
         rail.position.set(fx, TRENCH_FLOOR_Y + 0.85, 0);
@@ -1500,12 +1519,16 @@ function createTrenchSegment(zPos) {
     leftWall.position.set(-TRENCH_WIDTH / 2, wallCenterY, 0);
     seg.add(leftWall);
 
-    // Right Wall (brightly lit like Image 4!)
+    // Right Wall (brightly lit like Episode IV!)
     const rightWall = new THREE.Mesh(wallGeo, wallMat);
     rightWall.position.set(TRENCH_WIDTH / 2, wallCenterY, 0);
     seg.add(rightWall);
 
-    // Rich 3D Industrial Greebles, Buttresses, Pipes & Recessed Bays along both trench walls
+    // Rich 3D Industrial Greebles, Buttresses, Pipes & Vast Death Star Exterior Surface Decks!
+    const deckWidth = 170;
+    const deckGeo = new THREE.BoxGeometry(deckWidth, 2.2, SEGMENT_LENGTH - 0.1);
+    const rimCapGeo = new THREE.BoxGeometry(3.4, 1.6, SEGMENT_LENGTH - 0.15);
+
     for (let side of [-1, 1]) {
         const innerX = side * (TRENCH_WIDTH / 2 - 1.35);
 
@@ -1514,7 +1537,7 @@ function createTrenchSegment(zPos) {
         rib.position.set(innerX, wallCenterY, -6);
         seg.add(rib);
 
-        // Stepped industrial armor modules & machinery boxes (Image 4 silhouette!)
+        // Stepped industrial armor modules & machinery boxes
         const upperBlock = new THREE.Mesh(new THREE.BoxGeometry(2.1, 7.5, 8.5), panelMat);
         upperBlock.position.set(innerX, wallCenterY + 6.5, 4.5);
         seg.add(upperBlock);
@@ -1529,6 +1552,47 @@ function createTrenchSegment(zPos) {
             pipe.position.set(side * (TRENCH_WIDTH / 2 - 1.25), py, 0);
             seg.add(pipe);
         });
+
+        // Armored Trench Top Rim Cap
+        const rimCap = new THREE.Mesh(rimCapGeo, panelMat);
+        rimCap.position.set(side * (TRENCH_WIDTH / 2 + 0.6), TRENCH_TOP_Y - 0.3, 0);
+        seg.add(rimCap);
+
+        // Vast Metallic Death Star Exterior Surface Slab extending far left & right from the trench rim!
+        const surfaceDeck = new THREE.Mesh(deckGeo, surfaceDeckMat);
+        surfaceDeck.position.set(side * (TRENCH_WIDTH / 2 + 1.1 + deckWidth / 2), TRENCH_TOP_Y - 1.1, 0);
+        seg.add(surfaceDeck);
+
+        // Death Star Surface Industrial Superstructures, Armor Bunkers & Towers (visible during intro dive & along trench rim!)
+        const hSeed = ((segIndex * 7 + (side > 0 ? 3 : 1)) % 5);
+        const nearBunkerH = 2.8 + hSeed * 1.1;
+        const nearBunker = new THREE.Mesh(
+            new THREE.BoxGeometry(9 + hSeed * 1.5, nearBunkerH, 10 + (hSeed % 3) * 3),
+            surfaceTowerMat
+        );
+        nearBunker.position.set(side * (TRENCH_WIDTH / 2 + 11 + hSeed * 2.5), TRENCH_TOP_Y + nearBunkerH / 2, (hSeed - 2) * 3.2);
+        seg.add(nearBunker);
+
+        const midTowerH = 4.5 + ((segIndex * 5 + (side > 0 ? 2 : 4)) % 4) * 2.6;
+        const midTower = new THREE.Mesh(
+            new THREE.BoxGeometry(11, midTowerH, 11),
+            panelMat
+        );
+        midTower.position.set(side * (TRENCH_WIDTH / 2 + 34 + (segIndex % 4) * 9), TRENCH_TOP_Y + midTowerH / 2, -4);
+        seg.add(midTower);
+
+        // Subtle recessed industrial light strip along surface bunkers
+        if ((segIndex + (side > 0 ? 1 : 0)) % 2 === 0) {
+            const beacon = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.35, 0.45), surfaceBeaconMat);
+            beacon.position.set(side * (TRENCH_WIDTH / 2 + 6.5), TRENCH_TOP_Y + 1.6, 0);
+            seg.add(beacon);
+        }
+
+        // Far Death Star surface armor structures out toward the horizon
+        const farBlockH = 3.5 + ((segIndex * 3) % 5) * 2.2;
+        const farBlock = new THREE.Mesh(new THREE.BoxGeometry(22, farBlockH, 16), darkGreebleMat);
+        farBlock.position.set(side * (TRENCH_WIDTH / 2 + 78 + (segIndex % 3) * 18), TRENCH_TOP_Y + farBlockH / 2, 2);
+        seg.add(farBlock);
     }
 
     scene.add(seg);
@@ -1536,50 +1600,37 @@ function createTrenchSegment(zPos) {
 }
 
 for (let i = 0; i < NUM_SEGMENTS; i++) {
-    trenchSegments.push(createTrenchSegment(-i * SEGMENT_LENGTH));
+    trenchSegments.push(createTrenchSegment(TRENCH_WRAP_Z - i * SEGMENT_LENGTH, i));
 }
 
-// --- Build Giant 3D Death Star in the Backdrop ---
-const deathStarGroup = new THREE.Group();
-scene.add(deathStarGroup);
-
-function createDeathStarBackdrop() {
-    const dsGeo = new THREE.SphereGeometry(110, 48, 48);
-    const dsMat = new THREE.MeshStandardMaterial({
-        map: deathStarGreebleTex,
-        bumpMap: deathStarGreebleTex,
-        bumpScale: 1.6,
-        color: 0x87929e,
-        roughness: 0.72,
-        metalness: 0.45
+// Initialize Ambient Distant Sky Battle (subtle laser streaks & muffled battle audio strictly above the trench rim during gameplay!)
+if (window.AmbientBattle) {
+    window.AmbientBattle.init({
+        scene,
+        fireGlowTex
     });
-    const dsSphere = new THREE.Mesh(dsGeo, dsMat);
-    deathStarGroup.add(dsSphere);
-
-    const eqGeo = new THREE.TorusGeometry(110.2, 1.5, 12, 72);
-    eqGeo.rotateX(Math.PI / 2);
-    const eqMat = new THREE.MeshStandardMaterial({ color: 0x10161e, roughness: 0.9, metalness: 0.3 });
-    const eqRing = new THREE.Mesh(eqGeo, eqMat);
-    deathStarGroup.add(eqRing);
-
-    // Concave metallic superlaser dish crater (photorealistic, no flat neon ring!)
-    const dishRimGeo = new THREE.RingGeometry(18, 28, 36);
-    const dishRimMat = new THREE.MeshStandardMaterial({ color: 0x5c6773, roughness: 0.65, metalness: 0.5, side: THREE.DoubleSide });
-    const dishRim = new THREE.Mesh(dishRimGeo, dishRimMat);
-    dishRim.position.set(-34, 38, 98);
-    dishRim.lookAt(-50, 60, 150);
-    deathStarGroup.add(dishRim);
-
-    const dishCoreGeo = new THREE.CircleGeometry(18, 36);
-    const dishCoreMat = new THREE.MeshStandardMaterial({ color: 0x2c343d, roughness: 0.8, metalness: 0.4, side: THREE.DoubleSide });
-    const dishCore = new THREE.Mesh(dishCoreGeo, dishCoreMat);
-    dishCore.position.set(-33.5, 37.5, 97.6);
-    dishCore.lookAt(-50, 60, 150);
-    deathStarGroup.add(dishCore);
-
-    deathStarGroup.position.set(0, 34, -490);
 }
-createDeathStarBackdrop();
+
+// Initialize the 3-Act Space-Battle Intro Module (launched when the player clicks START!)
+if (window.IntroBattle) {
+    window.IntroBattle.init({
+        scene,
+        camera,
+        buildXWing: buildSingleXWingMesh,
+        createRealisticLaserBolt,
+        createExplosion,
+        deathStarGreebleTex,
+        fireGlowTex,
+        trenchSegments,
+        segmentLength: SEGMENT_LENGTH,
+        numSegments: NUM_SEGMENTS,
+        wrapZ: TRENCH_WRAP_Z,
+        starGeo,
+        audio,
+        introCaption,
+        autoStart: false
+    });
+}
 
 // --- Build Movie-Accurate Thermal Exhaust Port (פתח הפליטה התרמי) ---
 const exhaustPortGroup = new THREE.Group();
@@ -2956,21 +3007,30 @@ function triggerDeathStarDestruction() {
     createExplosion(portPos, 0x00e5ff, 80, 2.8);
     triggerFlash('#00e5ff', 0.75);
 
-    // Then the giant Death Star explodes in space!
+    // Chain reaction explosions ripping along the trench & erupting across the Death Star surface!
     setTimeout(() => {
-        const dsPos = deathStarGroup.position.clone();
-        dsPos.z += 70;
         audio.playExplosion(true);
-        createExplosion(dsPos, 0xff1744, 120, 4.5);
-        createExplosion(portPos, 0xffea00, 90, 3.5);
+        createExplosion(portPos, 0xffea00, 95, 3.6);
+        createExplosion(new THREE.Vector3(-24, 16, portPos.z - 45), 0xff1744, 65, 3.8);
+        createExplosion(new THREE.Vector3(24, 18, portPos.z - 65), 0xff6d00, 65, 3.8);
+        createExplosion(new THREE.Vector3(0, 8, portPos.z - 105), 0xffea00, 90, 4.4);
         triggerFlash('#ffffff', 0.9);
-        deathStarGroup.visible = false;
         exhaustPortGroup.visible = false;
     }, 650);
 
     setTimeout(() => {
+        audio.playExplosion(true);
+        createExplosion(new THREE.Vector3(-34, 22, -90), 0xff5722, 70, 4.2);
+        createExplosion(new THREE.Vector3(34, 22, -110), 0xffab00, 70, 4.2);
+        triggerFlash('#ff9100', 0.65);
+    }, 1350);
+
+    setTimeout(() => {
         state.running = false;
         audio.stopEngine();
+        if (window.AmbientBattle) {
+            window.AmbientBattle.stop();
+        }
         endTitle.textContent = '🏆 ניצחון בגלקסיה! 🏆';
         endSubtitle.textContent = 'כמו בסרט האמיתי! קלעת את הפצצה ישירות לתוך פתח הפליטה התרמי והשמדת את כוכב המוות!';
         endStats.innerHTML = `
@@ -2989,6 +3049,9 @@ function triggerGameOver(
 ) {
     state.running = false;
     audio.stopEngine();
+    if (window.AmbientBattle) {
+        window.AmbientBattle.stop();
+    }
     audio.playExplosion(true);
     endTitle.textContent = customTitle;
     endSubtitle.textContent = customSubtitle;
@@ -2999,10 +3062,62 @@ function triggerGameOver(
     endScreen.classList.remove('hidden');
 }
 
-// --- Reset & Start Game ---
+// --- Launch 9.5s Space-Battle Intro After Clicking START, Then Seamless Handoff to 1st-Person Cockpit Gameplay! ---
+function startGameWithIntro() {
+    audio.init();
+    audio.playR2Beep();
+
+    startScreen.classList.add('hidden');
+    endScreen.classList.add('hidden');
+
+    if (window.AmbientBattle) {
+        window.AmbientBattle.stop();
+    }
+
+    if (window.IntroBattle) {
+        state.running = false;
+        shipGroup.visible = false;
+        if (cockpitOverlay) {
+            cockpitOverlay.classList.add('intro-hidden');
+        }
+        if (window.IntroMusic) {
+            window.IntroMusic.play(audio.ctx, 9.5);
+        }
+        window.IntroBattle.start(() => {
+            startGame();
+        });
+    } else {
+        startGame();
+    }
+}
+
+// --- Reset & Start Live First-Person Trench Gameplay ---
 function startGame() {
     audio.init();
     audio.playR2Beep();
+
+    // Transition cleanly from 3-act Space-Battle Intro into 1st-person cockpit view!
+    if (window.IntroBattle) {
+        window.IntroBattle.stopAndHide();
+    }
+    if (window.IntroMusic) {
+        window.IntroMusic.stop();
+    }
+    if (window.AmbientBattle) {
+        window.AmbientBattle.stop();
+        window.AmbientBattle.start(audio.ctx);
+    }
+    shipGroup.visible = true;
+    if (cockpitOverlay) {
+        cockpitOverlay.classList.remove('intro-hidden');
+    }
+    if (introCaption) {
+        introCaption.classList.add('hidden');
+    }
+    camera.position.set(0, 0, 10);
+    camera.rotation.set(0, 0, 0);
+    shipGroup.position.set(0, 0, 0);
+    shipGroup.rotation.set(0, 0, 0);
 
     state.running = true;
     state.explodingDeathStar = false;
@@ -3068,7 +3183,6 @@ function startGame() {
     cockpitAnim.leftActionTimer = 0;
     cockpitAnim.fireRecoil = 0;
 
-    deathStarGroup.visible = true;
     exhaustPortGroup.visible = true;
     exhaustPortGroup.position.set(0, 0, -500);
 
@@ -3479,7 +3593,7 @@ document.querySelectorAll('.diff-btn').forEach(btn => {
     });
 });
 
-document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('start-btn').addEventListener('click', startGameWithIntro);
 document.getElementById('restart-btn').addEventListener('click', startGame);
 
 window.addEventListener('resize', () => {
@@ -3501,7 +3615,25 @@ function animate(now) {
     const dt = Math.min((now - lastTime) / 1000, 0.1);
     lastTime = now;
 
+    if (!state.running && window.IntroBattle && window.IntroBattle.isActive()) {
+        // 3-Act Space-Battle Opening Intro (runs right after clicking START with full music + laser battle + Luke's dive into trench!)
+        window.IntroBattle.update(dt, now);
+    } else if (!state.running) {
+        // Gentle live trench cruise behind the START / END screen
+        const idleScroll = 42;
+        trenchSegments.forEach(seg => {
+            seg.position.z += idleScroll * dt;
+            if (seg.position.z > TRENCH_WRAP_Z) {
+                seg.position.z -= NUM_SEGMENTS * SEGMENT_LENGTH;
+            }
+        });
+    }
+
     if (state.running) {
+        if (!state.explodingDeathStar && window.AmbientBattle) {
+            window.AmbientBattle.update(dt, now);
+        }
+
         // 1. Speed Control (W / S)
         if (state.keys.KeyW) {
             state.speed = Math.min(state.maxSpeed, state.speed + 420 * dt);
@@ -3740,7 +3872,7 @@ function animate(now) {
         const worldScrollSpeed = state.speed * 0.22;
         trenchSegments.forEach(seg => {
             seg.position.z += worldScrollSpeed * dt;
-            if (seg.position.z > 25) {
+            if (seg.position.z > TRENCH_WRAP_Z) {
                 seg.position.z -= NUM_SEGMENTS * SEGMENT_LENGTH;
             }
         });
