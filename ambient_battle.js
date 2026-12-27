@@ -1,24 +1,92 @@
 // ============================================================================
 // Ambient Distant Space Battle (Sky Above the Death Star Trench)
-// Subtle distant dogfight silhouettes, soft laser streaks, distant flak puffs,
-// and low-volume muffled battle audio strictly ABOVE the trench rim (y >= 30)
-// so it enhances immersion without distracting from trench gameplay.
-// Exposes global `window.AmbientBattle`.
+// Real 3D Rebel X-Wing starfighters & Imperial TIE Fighters dogfighting along
+// smooth banked curving arcs strictly ABOVE the trench rim (y = +30 to +82),
+// with distant red/green laser exchanges, soft flak puffs, and subtle muffled
+// battle audio. Exposes global `window.AmbientBattle`.
 // ============================================================================
 (function (global) {
     'use strict';
 
     const SKY_MIN_Y = 30;
-    const SKY_MAX_Y = 95;
-    const SKY_MAX_X = 120;
-    const SKY_MIN_Z = -320;
-    const SKY_MAX_Z = -80;
+    const SKY_MAX_Y = 82;
+    const SKY_MAX_X = 95;
+    const SKY_MIN_Z = -260;
+    const SKY_MAX_Z = -75;
 
-    const MAX_BOLTS = 16;
+    const MAX_BOLTS = 18;
     const MAX_BURSTS = 8;
+
+    // Rebel Squadron markings (Red, Gold, Blue, Crimson)
+    const REBEL_STRIPES = [0xb82824, 0xd4a024, 0x2a6fb8, 0xc83a24];
+
+    // Exact local exhaust nozzle offsets matching buildSingleXWingMesh() in game.js
+    const XWING_NOZZLE_OFFSETS = [
+        { x: -1.35, y:  0.23, z: 2.66 },
+        { x:  1.35, y:  0.23, z: 2.66 },
+        { x: -1.35, y: -0.23, z: 2.66 },
+        { x:  1.35, y: -0.23, z: 2.66 }
+    ];
+
+    // Twin rear ion thruster offsets for createMovieTIEFighter(1) (front is +Z, rear is -Z)
+    const TIE_ENGINE_OFFSETS = [
+        { x: -0.32, y: 0.02, z: -1.38 },
+        { x:  0.32, y: 0.02, z: -1.38 }
+    ];
+
+    // 4 smooth, bounded dogfight routes (2 real Rebel X-Wings + 2 real Imperial TIE Fighters for silky 60fps!)
+    const DOGFIGHT_ROUTES = [
+        // --- 2 Rebel X-Wings ---
+        {
+            isRebel: true,
+            stripeHex: REBEL_STRIPES[0], // Red Squadron — foreground-mid trench sweep (evading TIE #2)
+            scale: 0.92,
+            cx: 0, cy: 43, cz: -120,
+            rx: 64, rx2: 10, phiX: 0.4,
+            ry: 8.5, freqY: 1.5, phiY: 0.3,
+            rz: 34, freqZ: 1, phiZ: 0,
+            speed: 0.44, phase: 0.55,
+            bankGain: 0.075, maxBank: 1.05
+        },
+        {
+            isRebel: true,
+            stripeHex: REBEL_STRIPES[1], // Gold Squadron — sweeping figure-8 chasing TIE #3
+            scale: 0.88,
+            cx: -2, cy: 54.5, cz: -161,
+            rx: 72, rx2: 0, phiX: 0,
+            ry: 10.0, freqY: 1, phiY: 0.65,
+            rz: 33, freqZ: 2, phiZ: -Math.PI / 2,
+            speed: -0.38, phase: 2.48,
+            bankGain: 0.070, maxBank: 1.08
+        },
+
+        // --- 2 Imperial TIE Fighters ---
+        {
+            isRebel: false, // TIE #2 — tight pursuit behind Red X-Wing #0
+            scale: 0.90,
+            cx: 2, cy: 44.5, cz: -123,
+            rx: 62, rx2: 9, phiX: 0.55,
+            ry: 8.0, freqY: 1.5, phiY: 0.15,
+            rz: 33, freqZ: 1, phiZ: 0,
+            speed: 0.44, phase: 0.12,
+            bankGain: 0.080, maxBank: 1.10
+        },
+        {
+            isRebel: false, // TIE #3 — evasive figure-8 hunted by Gold X-Wing #1
+            scale: 0.86,
+            cx: -4, cy: 56, cz: -158,
+            rx: 74, rx2: 0, phiX: 0,
+            ry: 10.5, freqY: 1, phiY: 0.8,
+            rz: 34, freqZ: 2, phiZ: -Math.PI / 2,
+            speed: -0.38, phase: 2.1,
+            bankGain: 0.074, maxBank: 1.10
+        }
+    ];
 
     let _scene = null;
     let _fireGlowTex = null;
+    let _buildXWing = null;
+    let _createTIEFighter = null;
     let _ambientGroup = null;
     let _initialized = false;
     let _active = false;
@@ -29,17 +97,26 @@
 
     // Shared geometries/materials for 60fps low overhead
     let _boltGeo = null;
-    let _rebelBodyGeo = null;
-    let _rebelWingGeo = null;
-    let _tiePodGeo = null;
-    let _tieWingGeo = null;
-    let _shipDarkMat = null;
-    let _shipLightMat = null;
+    let _upAxis = null;
+    let _worldUp = null;
+    let _tmpPos = null;
+    let _tmpVel = null;
+    let _tmpAcc = null;
+    let _tmpFwd = null;
+    let _tmpRight = null;
+    let _tmpUp0 = null;
+    let _tmpBankUp = null;
+    let _tmpTarget = null;
+    let _tmpToOpp = null;
+    let _tmpMuzzle = null;
+
+    // Fallback shared assets (only allocated if buildXWing / createTIEFighter omitted)
+    let _fbAssets = null;
 
     // Spawn timers (in seconds)
-    let _nextLaserIn = 0.7;
-    let _nextBurstIn = 2.6;
-    let _nextAudioIn = 1.4;
+    let _nextLaserIn = 0.65;
+    let _nextBurstIn = 2.4;
+    let _nextAudioIn = 1.3;
     let _elapsed = 0;
 
     // Web Audio state (never closes external AudioContext)
@@ -50,6 +127,26 @@
 
     function randRange(min, max) {
         return min + Math.random() * (max - min);
+    }
+
+    function clamp(v, lo, hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
+    }
+
+    function ensureScratchVectors() {
+        if (_upAxis) return;
+        _upAxis = new THREE.Vector3(0, 1, 0);
+        _worldUp = new THREE.Vector3(0, 1, 0);
+        _tmpPos = new THREE.Vector3();
+        _tmpVel = new THREE.Vector3();
+        _tmpAcc = new THREE.Vector3();
+        _tmpFwd = new THREE.Vector3();
+        _tmpRight = new THREE.Vector3();
+        _tmpUp0 = new THREE.Vector3();
+        _tmpBankUp = new THREE.Vector3();
+        _tmpTarget = new THREE.Vector3();
+        _tmpToOpp = new THREE.Vector3();
+        _tmpMuzzle = new THREE.Vector3();
     }
 
     function createFallbackGlowTexture() {
@@ -70,183 +167,324 @@
         return tex;
     }
 
-    function buildDistantShip(isRebel, index) {
+    function ensureFallbackAssets() {
+        if (_fbAssets) return _fbAssets;
+        const noseGeo = new THREE.CylinderGeometry(0.24, 0.72, 6.8, 6);
+        noseGeo.rotateX(Math.PI / 2);
+        const engineGeo = new THREE.CylinderGeometry(0.42, 0.38, 2.2, 10);
+        engineGeo.rotateX(Math.PI / 2);
+        const cannonGeo = new THREE.CylinderGeometry(0.06, 0.09, 3.6, 8);
+        cannonGeo.rotateX(Math.PI / 2);
+        const tieWingGeo = new THREE.CylinderGeometry(3.1, 3.1, 0.16, 6);
+        tieWingGeo.rotateZ(Math.PI / 2);
+        const tieStrutGeo = new THREE.CylinderGeometry(0.24, 0.26, 5.2, 8);
+        tieStrutGeo.rotateZ(Math.PI / 2);
+
+        _fbAssets = {
+            xHullMat: new THREE.MeshStandardMaterial({ color: 0xe2e0d8, roughness: 0.6, metalness: 0.32 }),
+            xDarkMat: new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.55, metalness: 0.65 }),
+            xCanopyMat: new THREE.MeshStandardMaterial({ color: 0x101824, roughness: 0.18, metalness: 0.82 }),
+            xRearGeo: new THREE.BoxGeometry(1.4, 0.94, 2.6),
+            xNoseGeo: noseGeo,
+            xWingGeo: new THREE.BoxGeometry(3.5, 0.11, 1.6),
+            xMarkGeo: new THREE.BoxGeometry(1.1, 0.13, 0.5),
+            xEngineGeo: engineGeo,
+            xCannonGeo: cannonGeo,
+            tieHullMat: new THREE.MeshStandardMaterial({ color: 0x90a4b8, roughness: 0.45, metalness: 0.48 }),
+            tiePanelMat: new THREE.MeshStandardMaterial({ color: 0x1e242c, roughness: 0.7, metalness: 0.35 }),
+            tieGlassMat: new THREE.MeshBasicMaterial({ color: 0x090c11 }),
+            tiePodGeo: new THREE.SphereGeometry(1.3, 14, 12),
+            tieGlassGeo: new THREE.CircleGeometry(0.78, 8),
+            tieWingGeo: tieWingGeo,
+            tieStrutGeo: tieStrutGeo
+        };
+        return _fbAssets;
+    }
+
+    // Fallback X-Wing oriented identically to buildSingleXWingMesh (nose along -Z)
+    function buildFallbackXWing(stripeHex) {
+        const a = ensureFallbackAssets();
+        const grp = new THREE.Group();
+        const stripeMat = new THREE.MeshStandardMaterial({ color: stripeHex || 0xb82824, roughness: 0.58, metalness: 0.2 });
+
+        const rear = new THREE.Mesh(a.xRearGeo, a.xHullMat);
+        rear.position.set(0, -0.05, 0.8);
+        grp.add(rear);
+
+        const nose = new THREE.Mesh(a.xNoseGeo, a.xHullMat);
+        nose.position.set(0, -0.1, -3.7);
+        grp.add(nose);
+
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 2.0), a.xCanopyMat);
+        canopy.position.set(0, 0.42, -0.45);
+        grp.add(canopy);
+
+        const wings = [
+            { side: -1, vSign:  1, angle:  0.28 },
+            { side:  1, vSign:  1, angle: -0.28 },
+            { side: -1, vSign: -1, angle: -0.28 },
+            { side:  1, vSign: -1, angle:  0.28 }
+        ];
+        for (let i = 0; i < wings.length; i++) {
+            const w = wings[i];
+            const pivot = new THREE.Group();
+            pivot.position.set(w.side * 0.58, w.vSign * 0.2, 0.75);
+            pivot.rotation.z = w.angle;
+
+            const blade = new THREE.Mesh(a.xWingGeo, a.xHullMat);
+            blade.position.set(w.side * 1.75, 0, 0);
+            pivot.add(blade);
+
+            const mark = new THREE.Mesh(a.xMarkGeo, stripeMat);
+            mark.position.set(w.side * 2.25, 0, 0.2);
+            pivot.add(mark);
+
+            const eng = new THREE.Mesh(a.xEngineGeo, a.xDarkMat);
+            eng.position.set(w.side * 0.74, w.vSign * 0.24, 0.1);
+            pivot.add(eng);
+
+            const gun = new THREE.Mesh(a.xCannonGeo, a.xDarkMat);
+            gun.position.set(w.side * 3.5, 0, -2.4);
+            pivot.add(gun);
+
+            grp.add(pivot);
+        }
+        return grp;
+    }
+
+    // Fallback TIE Fighter oriented identically to createMovieTIEFighter (front along +Z)
+    function buildFallbackTIEFighter() {
+        const a = ensureFallbackAssets();
+        const grp = new THREE.Group();
+
+        const pod = new THREE.Mesh(a.tiePodGeo, a.tieHullMat);
+        grp.add(pod);
+
+        const glass = new THREE.Mesh(a.tieGlassGeo, a.tieGlassMat);
+        glass.position.set(0, 0, 1.32);
+        grp.add(glass);
+
+        const strut = new THREE.Mesh(a.tieStrutGeo, a.tieHullMat);
+        grp.add(strut);
+
+        const leftWing = new THREE.Mesh(a.tieWingGeo, a.tiePanelMat);
+        leftWing.position.x = -2.65;
+        grp.add(leftWing);
+
+        const rightWing = new THREE.Mesh(a.tieWingGeo, a.tiePanelMat);
+        rightWing.position.x = 2.65;
+        grp.add(rightWing);
+
+        return grp;
+    }
+
+    function attachThrusterGlints(model, offsets, colorHex, baseScale, baseOpacity) {
+        const thrusters = [];
+        for (let i = 0; i < offsets.length; i++) {
+            const off = offsets[i];
+            const mat = new THREE.SpriteMaterial({
+                map: _fireGlowTex,
+                color: colorHex,
+                transparent: true,
+                opacity: baseOpacity,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const sprite = new THREE.Sprite(mat);
+            sprite.position.set(off.x, off.y, off.z);
+            sprite.scale.set(baseScale, baseScale, 1);
+            model.add(sprite);
+            thrusters.push({
+                sprite: sprite,
+                mat: mat,
+                baseScale: baseScale,
+                baseOpacity: baseOpacity,
+                phase: Math.random() * Math.PI * 2
+            });
+        }
+        return thrusters;
+    }
+
+    function buildRealBackgroundShip(route, index) {
         const root = new THREE.Group();
+        let model = null;
+        let thrusters = [];
 
-        if (isRebel) {
-            // Tiny distant X-Wing cross-wing silhouette
-            const body = new THREE.Mesh(_rebelBodyGeo, _shipLightMat);
-            root.add(body);
-
-            const wingA = new THREE.Mesh(_rebelWingGeo, _shipLightMat);
-            wingA.rotation.z = 0.32;
-            root.add(wingA);
-
-            const wingB = new THREE.Mesh(_rebelWingGeo, _shipLightMat);
-            wingB.rotation.z = -0.32;
-            root.add(wingB);
-
-            // Subtle pink-orange thruster glint
-            const glintMat = new THREE.SpriteMaterial({
-                map: _fireGlowTex,
-                color: 0xff8a65,
-                transparent: true,
-                opacity: 0.46,
-                blending: THREE.AdditiveBlending,
-                depthWrite: false
-            });
-            const glint = new THREE.Sprite(glintMat);
-            glint.scale.set(2.4, 2.4, 1);
-            glint.position.set(0, 0, 1.3);
-            root.add(glint);
+        if (route.isRebel) {
+            if (_buildXWing) {
+                try {
+                    model = _buildXWing(route.stripeHex, false, false);
+                } catch (_) {
+                    model = null;
+                }
+            }
+            if (!model) {
+                model = buildFallbackXWing(route.stripeHex);
+            }
+            // Attach 4 glowing engine thruster glints in X-Wing local space before rotating
+            thrusters = attachThrusterGlints(model, XWING_NOZZLE_OFFSETS, 0xff6e96, 1.55, 0.78);
+            // buildSingleXWingMesh faces -Z; rotate 180 deg so nose points along root's +Z for lookAt()
+            model.rotation.y = Math.PI;
         } else {
-            // Tiny distant TIE Fighter H-silhouette
-            const pod = new THREE.Mesh(_tiePodGeo, _shipDarkMat);
-            root.add(pod);
-
-            const leftWing = new THREE.Mesh(_tieWingGeo, _shipDarkMat);
-            leftWing.position.x = -1.25;
-            root.add(leftWing);
-
-            const rightWing = new THREE.Mesh(_tieWingGeo, _shipDarkMat);
-            rightWing.position.x = 1.25;
-            root.add(rightWing);
-
-            // Very faint pale-cyan engine dot
-            const glintMat = new THREE.SpriteMaterial({
-                map: _fireGlowTex,
-                color: 0x80deea,
-                transparent: true,
-                opacity: 0.34,
-                blending: THREE.AdditiveBlending,
-                depthWrite: false
-            });
-            const glint = new THREE.Sprite(glintMat);
-            glint.scale.set(1.7, 1.7, 1);
-            glint.position.set(0, 0, 0.9);
-            root.add(glint);
+            if (_createTIEFighter) {
+                try {
+                    model = _createTIEFighter(1);
+                } catch (_) {
+                    model = null;
+                }
+            }
+            if (!model) {
+                model = buildFallbackTIEFighter();
+            }
+            // Subtle twin rear ion engine glow glints on TIE rear (-Z)
+            thrusters = attachThrusterGlints(model, TIE_ENGINE_OFFSETS, 0x9be7ff, 0.85, 0.42);
+            // createMovieTIEFighter(1) already faces +Z (front octagonal viewport & chin cannons at +Z)
+            model.rotation.y = 0;
         }
 
-        // Smooth upper-sky orbital/pursuit trajectory strictly within y: [36..88]
-        const baseY = 40 + (index % 4) * 12 + randRange(-2, 4);
-        const baseZ = -115 - (index % 4) * 48 + randRange(-15, 15);
-        const centerX = ((index % 2 === 0 ? -1 : 1) * (22 + (index % 3) * 20));
-        const radiusX = randRange(36, 68);
-        const radiusY = randRange(4.5, 10.5);
-        const radiusZ = randRange(22, 44);
-        const speed = randRange(0.24, 0.42) * (index % 2 === 0 ? 1 : -1);
-        const phase = index * 1.17 + randRange(0, 1.5);
+        const scale = route.scale || 0.85;
+        model.scale.setScalar(scale);
+        root.add(model);
 
         const shipData = {
             mesh: root,
-            isRebel: isRebel,
-            centerX: centerX,
-            baseY: baseY,
-            baseZ: baseZ,
-            radiusX: radiusX,
-            radiusY: radiusY,
-            radiusZ: radiusZ,
-            speed: speed,
-            phase: phase,
-            prevPos: new THREE.Vector3(centerX, baseY, baseZ)
+            model: model,
+            thrusters: thrusters,
+            isRebel: route.isRebel,
+            scale: scale,
+            route: route,
+            index: index,
+            currentBank: 0,
+            bankInitialized: false,
+            cannonToggle: index % 4,
+            forward: new THREE.Vector3(0, 0, 1)
         };
 
-        updateShipTransform(shipData, 0);
+        updateShipTransform(shipData, 0, 0);
         return shipData;
     }
 
-    function updateShipTransform(ship, t) {
-        const a = t * ship.speed + ship.phase;
-        let x = ship.centerX + Math.sin(a) * ship.radiusX;
-        let y = ship.baseY + Math.sin(a * 1.6 + 0.7) * ship.radiusY;
-        let z = ship.baseZ + Math.cos(a * 0.85) * ship.radiusZ;
+    // Evaluates smooth C-infinity dogfight position, velocity & acceleration,
+    // orients ship along velocity vector, and applies natural aerodynamic bank roll.
+    function updateShipTransform(ship, t, dt) {
+        const r = ship.route;
+        const theta = t * r.speed + r.phase;
+        const s = r.speed;
+        const s2 = s * s;
 
-        // Hard clamp strictly into the upper sky box above the trench
-        x = Math.max(-SKY_MAX_X, Math.min(SKY_MAX_X, x));
-        y = Math.max(SKY_MIN_Y + 4, Math.min(SKY_MAX_Y - 4, y));
-        z = Math.max(SKY_MIN_Z + 10, Math.min(SKY_MAX_Z - 10, z));
+        // Analytic position P(t)
+        let x = r.cx + r.rx * Math.sin(theta) + r.rx2 * Math.sin(2 * theta + r.phiX);
+        let y = r.cy + r.ry * Math.sin(r.freqY * theta + r.phiY);
+        let z = r.cz + r.rz * Math.cos(r.freqZ * theta + r.phiZ);
 
-        const prev = ship.prevPos;
-        const dx = x - prev.x;
-        const dy = y - prev.y;
-        const dz = z - prev.z;
+        // Safety clamp (routes already stay strictly inside the upper sky envelope)
+        x = clamp(x, -SKY_MAX_X + 2, SKY_MAX_X - 2);
+        y = clamp(y, SKY_MIN_Y + 2, SKY_MAX_Y - 2);
+        z = clamp(z, SKY_MIN_Z + 4, SKY_MAX_Z - 4);
 
-        ship.mesh.position.set(x, y, z);
+        // Analytic velocity V(t) = dP/dt
+        const vx = s * (r.rx * Math.cos(theta) + 2 * r.rx2 * Math.cos(2 * theta + r.phiX));
+        const vy = s * (r.ry * r.freqY * Math.cos(r.freqY * theta + r.phiY));
+        const vz = s * (-r.rz * r.freqZ * Math.sin(r.freqZ * theta + r.phiZ));
 
-        if (dx * dx + dy * dy + dz * dz > 1e-6) {
-            ship.mesh.lookAt(x + dx * 6, y + dy * 6, z + dz * 6);
-            // Subtle natural banking roll
-            ship.mesh.rotation.z += Math.max(-0.55, Math.min(0.55, -dx * 0.6));
+        // Analytic acceleration A(t) = d^2P/dt^2
+        const ax = s2 * (-r.rx * Math.sin(theta) - 4 * r.rx2 * Math.sin(2 * theta + r.phiX));
+        const ay = s2 * (-r.ry * r.freqY * r.freqY * Math.sin(r.freqY * theta + r.phiY));
+        const az = s2 * (-r.rz * r.freqZ * r.freqZ * Math.cos(r.freqZ * theta + r.phiZ));
+
+        _tmpPos.set(x, y, z);
+        _tmpVel.set(vx, vy, vz);
+        _tmpAcc.set(ax, ay, az);
+
+        ship.mesh.position.copy(_tmpPos);
+
+        const speedSq = _tmpVel.lengthSq();
+        if (speedSq > 1e-6) {
+            _tmpFwd.copy(_tmpVel).normalize();
+            ship.forward.copy(_tmpFwd);
+
+            // Orthonormal unbanked frame: right0 = normalize(worldUp x fwd), up0 = fwd x right0
+            _tmpRight.crossVectors(_worldUp, _tmpFwd);
+            if (_tmpRight.lengthSq() < 1e-6) {
+                _tmpRight.set(1, 0, 0);
+            } else {
+                _tmpRight.normalize();
+            }
+            _tmpUp0.crossVectors(_tmpFwd, _tmpRight).normalize();
+
+            // Lateral centripetal acceleration along local right0 determines true aerodynamic bank angle
+            const latAcc = _tmpAcc.dot(_tmpRight);
+            const targetBank = clamp(latAcc * r.bankGain, -r.maxBank, r.maxBank);
+
+            if (!ship.bankInitialized || dt <= 0) {
+                ship.currentBank = targetBank;
+                ship.bankInitialized = true;
+            } else {
+                const alpha = 1 - Math.exp(-7.5 * dt);
+                ship.currentBank += (targetBank - ship.currentBank) * alpha;
+            }
+
+            // Tilt lift vector (up) into the turn: bankedUp = up0 * cos(bank) + right0 * sin(bank)
+            const c = Math.cos(ship.currentBank);
+            const sn = Math.sin(ship.currentBank);
+            _tmpBankUp.set(
+                _tmpUp0.x * c + _tmpRight.x * sn,
+                _tmpUp0.y * c + _tmpRight.y * sn,
+                _tmpUp0.z * c + _tmpRight.z * sn
+            ).normalize();
+
+            ship.mesh.up.copy(_tmpBankUp);
+            ship.mesh.lookAt(
+                x + _tmpFwd.x * 10,
+                y + _tmpFwd.y * 10,
+                z + _tmpFwd.z * 10
+            );
         }
 
-        prev.set(x, y, z);
+        // Subtle organic engine glow flicker on thruster sprites
+        const thrusters = ship.thrusters;
+        for (let i = 0; i < thrusters.length; i++) {
+            const th = thrusters[i];
+            const pulse = 0.90 + 0.14 * Math.sin(t * 14.0 + th.phase + i * 0.9);
+            const sc = th.baseScale * pulse;
+            th.sprite.scale.set(sc, sc, 1);
+            th.mat.opacity = clamp(th.baseOpacity * pulse, 0.25, 0.92);
+        }
     }
 
-    function spawnDistantLaser() {
+    function computeShipMuzzleWorldPos(ship, outVec) {
+        const s = ship.scale;
+        if (ship.isRebel) {
+            // Alternating 4 wingtip laser cannons in ship root space (nose points +Z)
+            const idx = ship.cannonToggle % 4;
+            ship.cannonToggle = (ship.cannonToggle + 1) % 4;
+            const sx = (idx % 2 === 0 ? -1 : 1) * 3.85 * s;
+            const sy = (idx < 2 ? 1 : -1) * 1.12 * s;
+            const sz = 4.25 * s;
+            outVec.set(sx, sy, sz);
+        } else {
+            // Alternating twin lower chin cannons on TIE Fighter (front points +Z)
+            const idx = ship.cannonToggle % 2;
+            ship.cannonToggle = (ship.cannonToggle + 1) % 2;
+            outVec.set((idx === 0 ? -0.42 : 0.42) * s, -0.82 * s, 1.65 * s);
+        }
+        if (typeof ship.mesh.updateMatrixWorld === 'function') {
+            ship.mesh.updateMatrixWorld();
+        }
+        ship.mesh.localToWorld(outVec);
+        return outVec;
+    }
+
+    function spawnBoltMesh(startPos, dir, colorHex, speed, lengthScale) {
         if (!_ambientGroup || _bolts.length >= MAX_BOLTS) return;
 
-        // 72% dogfight exchange between distant sky ships, 28% distant surface flak rising from outer rim
-        const fromSurfaceRim = Math.random() < 0.28;
-        const start = new THREE.Vector3();
-        const target = new THREE.Vector3();
-        let colorHex;
-
-        if (fromSurfaceRim) {
-            const side = Math.random() < 0.5 ? -1 : 1;
-            start.set(
-                side * randRange(34, 108),
-                SKY_MIN_Y + randRange(0.5, 4.0),
-                randRange(-285, -95)
-            );
-            target.set(
-                start.x + randRange(-55, 55),
-                randRange(62, SKY_MAX_Y - 2),
-                start.z + randRange(-45, 35)
-            );
-            // Imperial turbolaser flak (soft green or warm orange)
-            colorHex = Math.random() < 0.7 ? 0x69f0ae : 0xff9e40;
-        } else {
-            const shooters = _ships;
-            const shooter = shooters[Math.floor(Math.random() * shooters.length)];
-            if (!shooter) return;
-
-            start.copy(shooter.mesh.position);
-            // Aim loosely toward an opposing ship or across the upper sky
-            const opponents = shooters.filter(s => s.isRebel !== shooter.isRebel);
-            const opp = opponents.length ? opponents[Math.floor(Math.random() * opponents.length)] : null;
-            if (opp) {
-                target.copy(opp.mesh.position);
-                target.x += randRange(-14, 14);
-                target.y = Math.max(SKY_MIN_Y + 3, Math.min(SKY_MAX_Y - 3, target.y + randRange(-6, 8)));
-                target.z += randRange(-14, 14);
-            } else {
-                target.set(
-                    randRange(-SKY_MAX_X, SKY_MAX_X),
-                    randRange(SKY_MIN_Y + 6, SKY_MAX_Y - 4),
-                    randRange(SKY_MIN_Z, SKY_MAX_Z)
-                );
-            }
-
-            if (shooter.isRebel) {
-                // Friendly Rebel distant shots (soft red / warm crimson-green variety)
-                colorHex = Math.random() < 0.72 ? 0xff5252 : 0x69f0ae;
-            } else {
-                // Enemy distant shots (soft green / orange-red)
-                colorHex = Math.random() < 0.65 ? 0x69f0ae : 0xff7043;
-            }
-        }
-
-        const dir = target.clone().sub(start);
-        if (dir.lengthSq() < 16) return;
-        dir.normalize();
-
-        // Keep bolts moving horizontally or upward if near the lower sky boundary so they never dip into the trench
-        if (start.y < SKY_MIN_Y + 8 && dir.y < 0) {
-            dir.y = Math.abs(dir.y) * 0.4;
+        // Keep bolts moving horizontally or upward near the lower sky boundary so none ever dip into the trench
+        if (startPos.y < SKY_MIN_Y + 8 && dir.y < 0) {
+            dir.y = Math.abs(dir.y) * 0.35;
             dir.normalize();
         }
 
-        const baseOpacity = randRange(0.45, 0.58);
+        const baseOpacity = randRange(0.46, 0.62);
         const mat = new THREE.MeshBasicMaterial({
             color: colorHex,
             transparent: true,
@@ -256,24 +494,112 @@
         });
 
         const mesh = new THREE.Mesh(_boltGeo, mat);
-        mesh.position.copy(start);
-
-        // CylinderGeometry is Y-aligned; orient its local +Y along travel dir
-        const upAxis = new THREE.Vector3(0, 1, 0);
-        mesh.quaternion.setFromUnitVectors(upAxis, dir);
-
-        const lengthScale = randRange(0.85, 1.45);
+        mesh.position.copy(startPos);
+        mesh.quaternion.setFromUnitVectors(_upAxis, dir);
         mesh.scale.set(1, lengthScale, 1);
 
         _ambientGroup.add(mesh);
         _bolts.push({
             mesh: mesh,
             mat: mat,
-            vel: dir.multiplyScalar(randRange(115, 175)),
+            vel: dir.clone().multiplyScalar(speed),
             age: 0,
-            maxAge: randRange(0.65, 1.15),
+            maxAge: randRange(0.62, 1.12),
             baseOpacity: baseOpacity
         });
+    }
+
+    function spawnDistantLaser() {
+        if (!_ambientGroup || _bolts.length >= MAX_BOLTS) return;
+
+        // 80% dogfight exchange between real X-Wings & TIEs, 20% distant surface turbolaser flak rising from outer rim
+        const fromSurfaceRim = _ships.length === 0 || Math.random() < 0.20;
+
+        if (fromSurfaceRim) {
+            const side = Math.random() < 0.5 ? -1 : 1;
+            _tmpMuzzle.set(
+                side * randRange(36, SKY_MAX_X - 4),
+                SKY_MIN_Y + randRange(0.8, 3.8),
+                randRange(SKY_MIN_Z + 12, SKY_MAX_Z - 12)
+            );
+            _tmpTarget.set(
+                _tmpMuzzle.x + randRange(-48, 48),
+                randRange(58, SKY_MAX_Y - 2),
+                _tmpMuzzle.z + randRange(-40, 32)
+            );
+            const dir = _tmpTarget.clone().sub(_tmpMuzzle);
+            if (dir.lengthSq() < 16) return;
+            dir.normalize();
+            const colorHex = Math.random() < 0.72 ? 0x69f0ae : 0xff9e40;
+            spawnBoltMesh(_tmpMuzzle, dir, colorHex, randRange(130, 185), randRange(0.9, 1.45));
+            return;
+        }
+
+        // Prefer a shooter that currently has an opposing ship in its forward firing cone!
+        let chosenShooter = null;
+        let chosenOpp = null;
+        let bestDot = -1;
+
+        // Pick a random starting index so every ship gets a fair turn firing
+        const startIdx = Math.floor(Math.random() * _ships.length);
+        for (let step = 0; step < _ships.length; step++) {
+            const shooter = _ships[(startIdx + step) % _ships.length];
+            for (let j = 0; j < _ships.length; j++) {
+                const opp = _ships[j];
+                if (opp.isRebel === shooter.isRebel) continue;
+                _tmpToOpp.subVectors(opp.mesh.position, shooter.mesh.position);
+                const distSq = _tmpToOpp.lengthSq();
+                if (distSq < 64 || distSq > 26000) continue;
+                _tmpToOpp.normalize();
+                const dot = _tmpToOpp.dot(shooter.forward);
+                if (dot > 0.35 && dot > bestDot) {
+                    bestDot = dot;
+                    chosenShooter = shooter;
+                    chosenOpp = opp;
+                }
+            }
+            if (chosenShooter && bestDot > 0.65) break;
+        }
+
+        if (!chosenShooter) {
+            chosenShooter = _ships[startIdx];
+        }
+
+        // Fire from actual wingtip cannon (X-Wing) or chin cannon (TIE)
+        computeShipMuzzleWorldPos(chosenShooter, _tmpMuzzle);
+        // Clamp muzzle Y safely inside sky
+        _tmpMuzzle.y = clamp(_tmpMuzzle.y, SKY_MIN_Y + 1.5, SKY_MAX_Y + 4);
+
+        if (chosenOpp) {
+            _tmpTarget.copy(chosenOpp.mesh.position);
+            // Slight realistic lead + natural dogfight scatter
+            _tmpTarget.x += randRange(-7, 7);
+            _tmpTarget.y = clamp(_tmpTarget.y + randRange(-4, 5), SKY_MIN_Y + 3, SKY_MAX_Y - 2);
+            _tmpTarget.z += randRange(-7, 7);
+        } else {
+            // Fire cleanly ahead along the ship's forward vector
+            _tmpTarget.copy(_tmpMuzzle).addScaledVector(chosenShooter.forward, 85);
+            _tmpTarget.x += randRange(-10, 10);
+            _tmpTarget.y = clamp(_tmpTarget.y + randRange(-4, 6), SKY_MIN_Y + 4, SKY_MAX_Y - 2);
+            _tmpTarget.z += randRange(-10, 10);
+        }
+
+        const dir = _tmpTarget.clone().sub(_tmpMuzzle);
+        if (dir.lengthSq() < 16) return;
+        dir.normalize();
+
+        // Movie-accurate colors: Rebel X-Wings fire crisp red; Imperial TIE Fighters fire classic green!
+        const colorHex = chosenShooter.isRebel ? 0xff4c4c : 0x56ff8c;
+        const speed = randRange(135, 190);
+        const lenScale = randRange(0.95, 1.45);
+        spawnBoltMesh(_tmpMuzzle, dir, colorHex, speed, lenScale);
+
+        // 45% chance for a quick paired twin-cannon bolt from the opposite cannon
+        if (_bolts.length < MAX_BOLTS && Math.random() < 0.45) {
+            computeShipMuzzleWorldPos(chosenShooter, _tmpMuzzle);
+            _tmpMuzzle.y = clamp(_tmpMuzzle.y, SKY_MIN_Y + 1.5, SKY_MAX_Y + 4);
+            spawnBoltMesh(_tmpMuzzle, dir.clone(), colorHex, speed, lenScale * 0.95);
+        }
     }
 
     function spawnDistantBurst() {
@@ -284,21 +610,21 @@
         if (_ships.length && Math.random() < 0.65) {
             const ref = _ships[Math.floor(Math.random() * _ships.length)].mesh.position;
             bx = ref.x + randRange(-16, 16);
-            by = ref.y + randRange(-4, 8);
+            by = ref.y + randRange(-4, 7);
             bz = ref.z + randRange(-16, 16);
         } else {
-            bx = randRange(-105, 105);
-            by = randRange(36, 86);
-            bz = randRange(-295, -105);
+            bx = randRange(-86, 86);
+            by = randRange(36, 78);
+            bz = randRange(SKY_MIN_Z + 12, SKY_MAX_Z - 14);
         }
 
         // Strict sky clamp
-        bx = Math.max(-SKY_MAX_X, Math.min(SKY_MAX_X, bx));
-        by = Math.max(SKY_MIN_Y + 4, Math.min(SKY_MAX_Y - 4, by));
-        bz = Math.max(SKY_MIN_Z + 10, Math.min(SKY_MAX_Z - 10, bz));
+        bx = clamp(bx, -SKY_MAX_X + 3, SKY_MAX_X - 3);
+        by = clamp(by, SKY_MIN_Y + 4, SKY_MAX_Y - 3);
+        bz = clamp(bz, SKY_MIN_Z + 8, SKY_MAX_Z - 8);
 
         const isWarm = Math.random() < 0.78;
-        const baseOpacity = 0.42;
+        const baseOpacity = 0.40;
         const mat = new THREE.SpriteMaterial({
             map: _fireGlowTex,
             color: isWarm ? 0xffab40 : 0xffe082,
@@ -310,7 +636,7 @@
 
         const sprite = new THREE.Sprite(mat);
         sprite.position.set(bx, by, bz);
-        const startScale = randRange(3.2, 5.5);
+        const startScale = randRange(3.2, 5.2);
         sprite.scale.set(startScale, startScale, 1);
 
         _ambientGroup.add(sprite);
@@ -320,7 +646,7 @@
             age: 0,
             maxAge: randRange(0.45, 0.75),
             startScale: startScale,
-            endScale: startScale * randRange(2.1, 2.9),
+            endScale: startScale * randRange(2.0, 2.8),
             baseOpacity: baseOpacity
         });
     }
@@ -364,31 +690,30 @@
         const now = _audioCtx.currentTime;
         const isRumble = Math.random() < 0.3;
 
-        // Optional gentle stereo placement so battle feels wide around the upper sky
+        // Gentle stereo placement so the overhead dogfight feels wide across the sky
         let outNode = _masterGain;
-        let panner = null;
         if (typeof _audioCtx.createStereoPanner === 'function') {
-            panner = _audioCtx.createStereoPanner();
+            const panner = _audioCtx.createStereoPanner();
             panner.pan.value = randRange(-0.75, 0.75);
             panner.connect(_masterGain);
             outNode = panner;
         }
 
         if (isRumble && _noiseBuffer) {
-            // Very soft, muffled distant flak / hull explosion rumble
+            // Very soft, muffled distant flak rumble (gain 0.022–0.034)
             const src = _audioCtx.createBufferSource();
             src.buffer = _noiseBuffer;
 
             const filter = _audioCtx.createBiquadFilter();
             filter.type = 'lowpass';
-            filter.frequency.setValueAtTime(randRange(480, 680), now);
-            filter.frequency.exponentialRampToValueAtTime(110, now + 0.58);
+            filter.frequency.setValueAtTime(randRange(460, 650), now);
+            filter.frequency.exponentialRampToValueAtTime(110, now + 0.56);
 
             const gain = _audioCtx.createGain();
-            const peak = randRange(0.024, 0.038);
+            const peak = randRange(0.022, 0.034);
             gain.gain.setValueAtTime(0.0005, now);
             gain.gain.linearRampToValueAtTime(peak, now + 0.045);
-            gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.62);
+            gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.60);
 
             src.connect(filter);
             filter.connect(gain);
@@ -396,9 +721,9 @@
 
             trackNode(src);
             src.start(now);
-            src.stop(now + 0.64);
+            src.stop(now + 0.62);
         } else {
-            // 1–2 very soft, muffled distant laser shots (550–850Hz low-pass, gain 0.02–0.038)
+            // 1–2 very soft, muffled distant laser shots (540–820Hz low-pass, gain 0.020–0.035)
             const shots = Math.random() < 0.45 ? 2 : 1;
             for (let i = 0; i < shots; i++) {
                 const t0 = now + i * randRange(0.11, 0.2);
@@ -406,17 +731,17 @@
                 const osc = _audioCtx.createOscillator();
                 osc.type = Math.random() < 0.5 ? 'sawtooth' : 'triangle';
 
-                const fStart = randRange(520, 820);
+                const fStart = randRange(520, 800);
                 const fEnd = randRange(150, 260);
                 osc.frequency.setValueAtTime(fStart, t0);
                 osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + dur);
 
                 const filter = _audioCtx.createBiquadFilter();
                 filter.type = 'lowpass';
-                filter.frequency.value = randRange(550, 850);
+                filter.frequency.value = randRange(540, 820);
 
                 const gain = _audioCtx.createGain();
-                const peak = randRange(0.02, 0.036);
+                const peak = randRange(0.020, 0.035);
                 gain.gain.setValueAtTime(0.0005, t0);
                 gain.gain.linearRampToValueAtTime(peak, t0 + 0.014);
                 gain.gain.exponentialRampToValueAtTime(0.0005, t0 + dur);
@@ -457,41 +782,46 @@
 
     /**
      * Initializes the ambient distant battle group high above the trench rim (initially hidden).
+     * Accepts `{ scene, fireGlowTex, buildXWing, createTIEFighter }`.
      */
     function init(opts) {
         const o = opts || {};
         if (!o.scene) return;
 
+        ensureScratchVectors();
+
         // Clean up prior group if re-initialized
         if (_initialized && _ambientGroup && _scene) {
             stop();
+            for (let i = 0; i < _ships.length; i++) {
+                const ths = _ships[i].thrusters || [];
+                for (let j = 0; j < ths.length; j++) {
+                    if (ths[j].mat && typeof ths[j].mat.dispose === 'function') {
+                        ths[j].mat.dispose();
+                    }
+                }
+            }
             _scene.remove(_ambientGroup);
             _ships.length = 0;
         }
 
         _scene = o.scene;
         _fireGlowTex = o.fireGlowTex || createFallbackGlowTexture();
+        _buildXWing = typeof o.buildXWing === 'function' ? o.buildXWing : null;
+        _createTIEFighter = typeof o.createTIEFighter === 'function' ? o.createTIEFighter : null;
 
-        // Shared lightweight geometries & materials
         if (!_boltGeo) {
             _boltGeo = new THREE.CylinderGeometry(0.18, 0.18, 10.5, 5);
-            _rebelBodyGeo = new THREE.BoxGeometry(0.55, 0.45, 2.4);
-            _rebelWingGeo = new THREE.BoxGeometry(2.9, 0.14, 0.65);
-            _tiePodGeo = new THREE.SphereGeometry(0.55, 6, 6);
-            _tieWingGeo = new THREE.BoxGeometry(0.14, 2.2, 1.8);
-            _shipDarkMat = new THREE.MeshBasicMaterial({ color: 0x3b4d63 });
-            _shipLightMat = new THREE.MeshBasicMaterial({ color: 0x6a7d94 });
         }
 
         _ambientGroup = new THREE.Group();
         _ambientGroup.name = 'ambientSkyBattle';
         _ambientGroup.visible = false;
 
-        // 7 tiny distant dogfighting silhouettes (4 Rebel, 3 Imperial) strictly above y = 30
+        // 8 real 3D background ships (4 Rebel X-Wings + 4 Imperial TIE Fighters) strictly above y = 30
         _ships = [];
-        for (let i = 0; i < 7; i++) {
-            const isRebel = i < 4;
-            const ship = buildDistantShip(isRebel, i);
+        for (let i = 0; i < DOGFIGHT_ROUTES.length; i++) {
+            const ship = buildRealBackgroundShip(DOGFIGHT_ROUTES[i], i);
             _ships.push(ship);
             _ambientGroup.add(ship.mesh);
         }
@@ -517,13 +847,19 @@
             _masterGain.gain.setValueAtTime(1.0, _audioCtx.currentTime);
         }
 
-        _nextLaserIn = randRange(0.45, 0.9);
+        // Snap ships cleanly to current elapsed trajectory position without initial bank jump
+        for (let i = 0; i < _ships.length; i++) {
+            _ships[i].bankInitialized = false;
+            updateShipTransform(_ships[i], _elapsed, 0);
+        }
+
+        _nextLaserIn = randRange(0.4, 0.85);
         _nextBurstIn = randRange(1.8, 3.2);
         _nextAudioIn = randRange(0.9, 1.8);
     }
 
     /**
-     * Advances distant sky silhouettes, laser streaks, flak puffs, and muffled audio cues.
+     * Advances real 3D sky ships, laser streaks, flak puffs, and muffled audio cues.
      */
     function update(dt, now) {
         if (!_active || !_initialized || !_ambientGroup) return;
@@ -531,23 +867,23 @@
         const safeDt = Math.min(Math.max(dt || 0, 0), 0.1);
         _elapsed += safeDt;
 
-        // 1. Glide distant ship silhouettes across the upper sky
+        // 1. Fly real 3D X-Wings & TIE Fighters along smooth banked dogfight arcs
         for (let i = 0; i < _ships.length; i++) {
-            updateShipTransform(_ships[i], _elapsed);
+            updateShipTransform(_ships[i], _elapsed, safeDt);
         }
 
-        // 2. Spawn subtle distant laser streaks (~0.6–1.3s)
+        // 2. Spawn subtle distant laser streaks (~0.55–1.25s)
         _nextLaserIn -= safeDt;
         if (_nextLaserIn <= 0) {
             spawnDistantLaser();
-            _nextLaserIn = randRange(0.6, 1.3);
+            _nextLaserIn = randRange(0.55, 1.25);
         }
 
-        // 3. Spawn small distant flak/muzzle bursts (~2.5–4.5s)
+        // 3. Spawn small distant flak bursts (~2.4–4.4s)
         _nextBurstIn -= safeDt;
         if (_nextBurstIn <= 0) {
             spawnDistantBurst();
-            _nextBurstIn = randRange(2.5, 4.5);
+            _nextBurstIn = randRange(2.4, 4.4);
         }
 
         // 4. Play very soft muffled distant battle audio (~1.2–2.8s)

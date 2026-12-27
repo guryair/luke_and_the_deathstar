@@ -399,7 +399,7 @@ camera.position.set(0, 0, 10);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.35));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.72;
 renderer.outputEncoding = THREE.sRGBEncoding;
@@ -463,28 +463,44 @@ const fireGlowTex = createRadialSpriteTexture('rgba(255,255,240,1)', 'rgba(255,1
 const smokePuffTex = createRadialSpriteTexture('rgba(45,50,58,0.65)', 'rgba(24,28,34,0.45)', 'rgba(10,12,16,0.12)');
 const starSpriteTex = createRadialSpriteTexture('rgba(255,255,255,1)', 'rgba(210,230,255,0.75)', 'rgba(120,170,255,0.15)');
 
-// Helper: Photorealistic Star Wars Laser Bolt (White-Hot Core + Additive Plasma Glow Sheath)
+// Helper: Photorealistic Star Wars Laser Bolt (Cached Shared Geometries & Materials — Zero Per-Shot GPU Allocations!)
+const _laserGeoCache = new Map();
+const _laserHaloMatCache = new Map();
+const _laserCoreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
 function createRealisticLaserBolt(glowHex, length = 6.5, coreRadius = 0.085) {
     const group = new THREE.Group();
+    const coreKey = `c_${coreRadius.toFixed(3)}_${length.toFixed(2)}`;
+    const haloKey = `h_${coreRadius.toFixed(3)}_${length.toFixed(2)}`;
 
-    const coreGeo = new THREE.CylinderGeometry(coreRadius, coreRadius, length, 8);
-    coreGeo.rotateX(Math.PI / 2);
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-    group.add(coreMesh);
+    let coreGeo = _laserGeoCache.get(coreKey);
+    if (!coreGeo) {
+        coreGeo = new THREE.CylinderGeometry(coreRadius, coreRadius, length, 6);
+        coreGeo.rotateX(Math.PI / 2);
+        _laserGeoCache.set(coreKey, coreGeo);
+    }
 
-    const haloGeo = new THREE.CylinderGeometry(coreRadius * 2.4, coreRadius * 2.4, length * 1.08, 10);
-    haloGeo.rotateX(Math.PI / 2);
-    const haloMat = new THREE.MeshBasicMaterial({
-        color: glowHex,
-        transparent: true,
-        opacity: 0.68,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-    });
-    const haloMesh = new THREE.Mesh(haloGeo, haloMat);
-    group.add(haloMesh);
+    let haloGeo = _laserGeoCache.get(haloKey);
+    if (!haloGeo) {
+        haloGeo = new THREE.CylinderGeometry(coreRadius * 2.4, coreRadius * 2.4, length * 1.08, 7);
+        haloGeo.rotateX(Math.PI / 2);
+        _laserGeoCache.set(haloKey, haloGeo);
+    }
 
+    let haloMat = _laserHaloMatCache.get(glowHex);
+    if (!haloMat) {
+        haloMat = new THREE.MeshBasicMaterial({
+            color: glowHex,
+            transparent: true,
+            opacity: 0.68,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        _laserHaloMatCache.set(glowHex, haloMat);
+    }
+
+    group.add(new THREE.Mesh(coreGeo, _laserCoreMat));
+    group.add(new THREE.Mesh(haloGeo, haloMat));
     return group;
 }
 
@@ -503,13 +519,10 @@ const rimLight = new THREE.DirectionalLight(0x3a6aa3, 0.25);
 rimLight.position.set(45, 25, -40);
 scene.add(rimLight);
 
-const cockpitLight = new THREE.PointLight(0xffd2a6, 0.52, 10);
-cockpitLight.position.set(0.2, 0.45, 9.5);
+// Single lightweight cockpit PointLight (keeping total scene PointLights = 1 for silky 60fps shader performance!)
+const cockpitLight = new THREE.PointLight(0xffe2c2, 0.72, 6.5);
+cockpitLight.position.set(0.1, 0.45, 9.45);
 scene.add(cockpitLight);
-
-const cockpitFillLight = new THREE.PointLight(0x2e64a3, 0.30, 8);
-cockpitFillLight.position.set(-0.4, -0.1, 8.9);
-scene.add(cockpitFillLight);
 
 // --- Procedural Movie-Accurate Canvas Textures (X-Wing Weathering, TIE Solar Panels, Death Star Trench Greebles) ---
 function createWeatheredXWingTexture() {
@@ -798,6 +811,7 @@ const cockpitAnim = {
     leftHand: null,
     fireTriggerMesh: null,
     switches: {},
+    updateExtra: null,
     leftAction: null,
     leftActionTimer: 0,
     leftActionDuration: 0.55,
@@ -809,25 +823,36 @@ function triggerPilotHandAction(actionKey) {
     cockpitAnim.leftActionTimer = cockpitAnim.leftActionDuration;
 }
 
+// Cached shared X-Wing materials so all intro fleet, wingmen & ambient X-Wings share GPU shader programs!
+const _xwingSharedMats = {};
+const _xwingStripeMats = new Map();
+
 function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayerCockpit = false) {
     const xwing = new THREE.Group();
 
-    const hullMat = new THREE.MeshStandardMaterial({
-        map: xwingHullTex,
-        color: 0xe6e4dc,
-        roughness: 0.62,
-        metalness: 0.32
-    });
-    const darkHullMat = new THREE.MeshStandardMaterial({
-        color: 0x3b424c,
-        roughness: 0.55,
-        metalness: 0.65
-    });
-    const intakeBlackMat = new THREE.MeshBasicMaterial({ color: 0x0b0e13 });
-    const stripeMat = new THREE.MeshStandardMaterial({ color: stripeHex, roughness: 0.58, metalness: 0.2 });
-    const canopyGlassMat = new THREE.MeshStandardMaterial({ color: 0x101824, roughness: 0.15, metalness: 0.85 });
-    const cannonMat = new THREE.MeshStandardMaterial({ color: 0xc2c7ce, metalness: 0.72, roughness: 0.32 });
-    const tipGlowMat = new THREE.MeshBasicMaterial({ color: 0x00e676 });
+    if (!_xwingSharedMats.hullMat) {
+        _xwingSharedMats.hullMat = new THREE.MeshStandardMaterial({
+            map: xwingHullTex,
+            color: 0xe6e4dc,
+            roughness: 0.62,
+            metalness: 0.32
+        });
+        _xwingSharedMats.darkHullMat = new THREE.MeshStandardMaterial({
+            color: 0x3b424c,
+            roughness: 0.55,
+            metalness: 0.65
+        });
+        _xwingSharedMats.intakeBlackMat = new THREE.MeshBasicMaterial({ color: 0x0b0e13 });
+        _xwingSharedMats.canopyGlassMat = new THREE.MeshStandardMaterial({ color: 0x101824, roughness: 0.15, metalness: 0.85 });
+        _xwingSharedMats.cannonMat = new THREE.MeshStandardMaterial({ color: 0xc2c7ce, metalness: 0.72, roughness: 0.32 });
+        _xwingSharedMats.tipGlowMat = new THREE.MeshBasicMaterial({ color: 0x00e676 });
+    }
+    const { hullMat, darkHullMat, intakeBlackMat, canopyGlassMat, cannonMat, tipGlowMat } = _xwingSharedMats;
+    let stripeMat = _xwingStripeMats.get(stripeHex);
+    if (!stripeMat) {
+        stripeMat = new THREE.MeshStandardMaterial({ color: stripeHex, roughness: 0.58, metalness: 0.2 });
+        _xwingStripeMats.set(stripeHex, stripeMat);
+    }
 
     // 1. Rear Engine Block & Tapered Weathered Nose Fuselage (matching Image 1)
     const rearBlockGeo = new THREE.BoxGeometry(1.42, 0.96, 2.7);
@@ -837,17 +862,19 @@ function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayer
 
     // Tapered Hexagonal Nose Fuselage pointing forward (-Z) — hidden in First-Person cockpit so it never blocks enemy ships!
     if (!isPlayerCockpit) {
+        // NOTE: CylinderGeometry(topR=0.24, botR=0.72) has narrow top at +Y and wide bottom at -Y.
+        // Rotating -Math.PI/2 around X puts wide 0.72 at +Z (cockpit) and narrow 0.24 strictly forward at -Z!
         const fuselageGeo = new THREE.CylinderGeometry(0.24, 0.72, 6.8, 6);
-        fuselageGeo.rotateX(Math.PI / 2);
+        fuselageGeo.rotateX(-Math.PI / 2);
         const fuselage = new THREE.Mesh(fuselageGeo, hullMat);
         fuselage.position.set(0, -0.1, -3.7);
         xwing.add(fuselage);
 
-        // Flat armored nose tip cone (Image 1 blunt wedge tip)
-        const noseTipGeo = new THREE.CylinderGeometry(0.12, 0.24, 0.75, 6);
-        noseTipGeo.rotateX(Math.PI / 2);
+        // Razor-sharp pointed hexagonal nose cone flush with the narrow 0.24 front face at z = -7.10!
+        const noseTipGeo = new THREE.ConeGeometry(0.24, 1.65, 6);
+        noseTipGeo.rotateX(-Math.PI / 2);
         const noseTip = new THREE.Mesh(noseTipGeo, darkHullMat);
-        noseTip.position.set(0, -0.1, -7.45);
+        noseTip.position.set(0, -0.1, -7.925);
         xwing.add(noseTip);
 
         // Iconic Red-5 Twin Nose Stripes & Weathered Cheek Panels (Image 1)
@@ -1384,8 +1411,25 @@ function createXWingCockpitModels() {
     jetStreamGroup.visible = false;
     xwing.add(jetStreamGroup);
 
-    // First-Person 3D Cockpit Interior with Animated Pilot Hands
-    const cockpitInterior = buildFirstPersonCockpitInterior();
+    // Unified Ultimate First-Person 3D Cockpit Interior (synthesizing #15, #25, #29, #30 with existing pilot hands untouched!)
+    let cockpitInterior;
+    if (window.UltimateCockpit && typeof window.UltimateCockpit.build === 'function') {
+        const built = window.UltimateCockpit.build({
+            cockpitMetalTex,
+            leatherGloveTex,
+            buildPilotHand: buildPilotGlovedHand
+        });
+        cockpitInterior = built.group;
+        cockpitAnim.flightStickPivot = built.stickPivot;
+        cockpitAnim.throttleLeverPivot = built.throttlePivot;
+        cockpitAnim.rightHand = built.rightHand;
+        cockpitAnim.leftHand = built.leftHand;
+        cockpitAnim.fireTriggerMesh = built.fireTriggerMesh;
+        cockpitAnim.switches = built.switches;
+        cockpitAnim.updateExtra = built.updateExtra;
+    } else {
+        cockpitInterior = buildFirstPersonCockpitInterior();
+    }
     shipGroup.add(cockpitInterior);
 
     shipGroup.userData = { xwing, cockpitInterior, auraMesh: jetStreamGroup };
@@ -1448,8 +1492,8 @@ const TRENCH_HEIGHT = 28;
 const TRENCH_FLOOR_Y = -10;
 const TRENCH_TOP_Y = TRENCH_FLOOR_Y + TRENCH_HEIGHT; // +18: vast exterior surface of the Death Star!
 const SEGMENT_LENGTH = 25;
-const NUM_SEGMENTS = 26;
-const TRENCH_WRAP_Z = 75; // Extends behind/under the high aerial intro camera so there is ZERO near-edge slab cutoff!
+const NUM_SEGMENTS = 20;
+const TRENCH_WRAP_Z = 75; // Extends behind/under the high aerial intro camera with lean 60fps segment count!
 
 const wallMat = new THREE.MeshStandardMaterial({
     map: deathStarGreebleTex,
@@ -1603,20 +1647,23 @@ for (let i = 0; i < NUM_SEGMENTS; i++) {
     trenchSegments.push(createTrenchSegment(TRENCH_WRAP_Z - i * SEGMENT_LENGTH, i));
 }
 
-// Initialize Ambient Distant Sky Battle (subtle laser streaks & muffled battle audio strictly above the trench rim during gameplay!)
+// Initialize Ambient Distant Sky Battle (real 3D X-Wings & TIE Fighters strictly above the trench rim during gameplay!)
 if (window.AmbientBattle) {
     window.AmbientBattle.init({
         scene,
-        fireGlowTex
+        fireGlowTex,
+        buildXWing: buildSingleXWingMesh,
+        createTIEFighter: createMovieTIEFighter
     });
 }
 
-// Initialize the 3-Act Space-Battle Intro Module (launched when the player clicks START!)
+// Initialize the 4-Act Yavin 4 -> Space Battle -> Trench Dive Intro Module (launched when the player clicks START!)
 if (window.IntroBattle) {
     window.IntroBattle.init({
         scene,
         camera,
         buildXWing: buildSingleXWingMesh,
+        createTIEFighter: createMovieTIEFighter,
         createRealisticLaserBolt,
         createExplosion,
         deathStarGreebleTex,
@@ -1887,28 +1934,35 @@ function createBentWingSection(frameMat, panelMat, sideSign, hasDaggers = false)
     return wingRoot;
 }
 
+const _tieMatCache = {};
+
 function createMovieTIEFighter(tier = 1) {
     const tieGroup = new THREE.Group();
     const isVader = tier === 4;
+    const key = isVader ? 'vader' : 'std';
 
-    // Image 2: Classic blue-grey TIE/ln Fighter for all regular enemies; Stealth Black metallic TIE Advanced x1 for Darth Vader!
-    const hullMat = new THREE.MeshStandardMaterial({
-        color: isVader ? 0x111419 : 0x90a4b8,
-        metalness: isVader ? 0.72 : 0.48,
-        roughness: isVader ? 0.30 : 0.44
-    });
-    const darkDetailMat = new THREE.MeshStandardMaterial({
-        color: isVader ? 0x07090d : 0x2a313a,
-        metalness: 0.55,
-        roughness: 0.6
-    });
-    const darkPanelMat = new THREE.MeshStandardMaterial({
-        map: tieSolarTex,
-        color: isVader ? 0x090b10 : 0x22272f,
-        metalness: 0.35,
-        roughness: 0.72
-    });
-    const glassMat = new THREE.MeshBasicMaterial({ color: 0x090c11 });
+    if (!_tieMatCache[key]) {
+        _tieMatCache[key] = {
+            hullMat: new THREE.MeshStandardMaterial({
+                color: isVader ? 0x111419 : 0x90a4b8,
+                metalness: isVader ? 0.72 : 0.48,
+                roughness: isVader ? 0.30 : 0.44
+            }),
+            darkDetailMat: new THREE.MeshStandardMaterial({
+                color: isVader ? 0x07090d : 0x2a313a,
+                metalness: 0.55,
+                roughness: 0.6
+            }),
+            darkPanelMat: new THREE.MeshStandardMaterial({
+                map: tieSolarTex,
+                color: isVader ? 0x090b10 : 0x22272f,
+                metalness: 0.35,
+                roughness: 0.72
+            }),
+            glassMat: new THREE.MeshBasicMaterial({ color: 0x090c11 })
+        };
+    }
+    const { hullMat, darkDetailMat, darkPanelMat, glassMat } = _tieMatCache[key];
 
     // 1. Central Spherical Cockpit Pod
     const podGeo = new THREE.SphereGeometry(isVader ? 1.38 : 1.32, 22, 22);
@@ -2937,9 +2991,11 @@ function spawnTurret() {
     turrets.push(turretGroup);
 }
 
-// --- Create Photorealistic Volumetric Fire, Smoke & Spark Explosions (No Cartoony Cubes!) ---
+// --- Create Photorealistic Volumetric Fire, Smoke & Spark Explosions (Capped & Disposed Cleanly for 60fps!) ---
 function createExplosion(pos, color = 0xff9100, count = 28, scale = 1) {
-    const spriteCount = Math.min(count, 26);
+    const maxBudget = Math.max(0, 72 - particles.length);
+    const spriteCount = Math.min(count, 12, maxBudget);
+    if (spriteCount <= 0) return;
 
     // 1. Expanding fiery plasma clouds (AdditiveBlending glowing sprites)
     for (let i = 0; i < spriteCount; i++) {
@@ -2964,8 +3020,8 @@ function createExplosion(pos, color = 0xff9100, count = 28, scale = 1) {
                 (Math.random() - 0.5) * speed,
                 (Math.random() - 0.5) * speed
             ),
-            life: 0.75 + Math.random() * 0.45,
-            maxLife: 1.1,
+            life: 0.68 + Math.random() * 0.38,
+            maxLife: 1.0,
             growRate: (isSmoke ? 3.8 : 2.2) * scale,
             drag: isSmoke ? 0.94 : 0.97
         };
@@ -3062,26 +3118,57 @@ function triggerGameOver(
     endScreen.classList.remove('hidden');
 }
 
-// --- Launch 9.5s Space-Battle Intro After Clicking START, Then Seamless Handoff to 1st-Person Cockpit Gameplay! ---
+// --- Launch Full Opening Space-Battle Intro on START & RESTART, Then Seamless Handoff to 1st-Person Cockpit Gameplay! ---
 function startGameWithIntro() {
     audio.init();
     audio.playR2Beep();
 
     startScreen.classList.add('hidden');
     endScreen.classList.add('hidden');
+    forceBanner.classList.add('hidden');
 
     if (window.AmbientBattle) {
         window.AmbientBattle.stop();
     }
 
+    // Clear any leftover entities from a previous run so Play Again starts with a pristine Yavin 4 scene!
+    enemies.forEach(e => scene.remove(e));
+    enemies.length = 0;
+    playerLasers.forEach(l => scene.remove(l));
+    playerLasers.length = 0;
+    enemyLasers.forEach(l => scene.remove(l));
+    enemyLasers.length = 0;
+    bombs.forEach(b => scene.remove(b));
+    bombs.length = 0;
+    homingMissiles.forEach(m => scene.remove(m));
+    homingMissiles.length = 0;
+    falconBeams.forEach(fb => scene.remove(fb.mesh));
+    falconBeams.length = 0;
+    turrets.forEach(t => scene.remove(t));
+    turrets.length = 0;
+    particles.forEach(p => {
+        scene.remove(p);
+        if (p.material) p.material.dispose();
+    });
+    particles.length = 0;
+    if (wingmanLeftGroup) wingmanLeftGroup.visible = false;
+    if (wingmanRightGroup) wingmanRightGroup.visible = false;
+    if (state.falconEvent && state.falconEvent.mesh) {
+        scene.remove(state.falconEvent.mesh);
+    }
+    state.falconEvent = null;
+    exhaustPortGroup.visible = false;
+
     if (window.IntroBattle) {
         state.running = false;
+        state.explodingDeathStar = false;
         shipGroup.visible = false;
         if (cockpitOverlay) {
             cockpitOverlay.classList.add('intro-hidden');
         }
+        const introDur = window.IntroBattle.DURATION || 25.5;
         if (window.IntroMusic) {
-            window.IntroMusic.play(audio.ctx, 9.5);
+            window.IntroMusic.play(audio.ctx, introDur);
         }
         window.IntroBattle.start(() => {
             startGame();
@@ -3594,7 +3681,7 @@ document.querySelectorAll('.diff-btn').forEach(btn => {
 });
 
 document.getElementById('start-btn').addEventListener('click', startGameWithIntro);
-document.getElementById('restart-btn').addEventListener('click', startGame);
+document.getElementById('restart-btn').addEventListener('click', startGameWithIntro);
 
 window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -3689,8 +3776,7 @@ function animate(now) {
         shipGroup.rotation.z = camera.rotation.z;
         shipGroup.rotation.x = 0;
 
-        cockpitLight.position.set(camera.position.x + 0.2, camera.position.y + 0.45, 9.5);
-        cockpitFillLight.position.set(camera.position.x - 0.4, camera.position.y - 0.1, 8.9);
+        cockpitLight.position.set(camera.position.x + 0.1, camera.position.y + 0.45, 9.45);
 
         // 2a. Animate 3D Pilot Hands & Cockpit Controls in Response to Player Input (with subtle human breathing motion)
         const breathOffset = Math.sin(now * 0.0032) * 0.006;
@@ -3743,11 +3829,9 @@ function animate(now) {
                 targetLZ = sw.pos.z;
                 targetRotX = -0.18;
                 targetRotY = -(sw.pos.x - restX) * 0.55;
-                // Highlight the pressed switch LED brightly while the hand presses it
                 sw.mesh.material.color.setHex(0xffffff);
                 sw.mesh.position.y = sw.pos.y - 0.068;
             } else {
-                // Restore switch LEDs & pulse ENTER button when Exhaust Port is locked
                 Object.keys(cockpitAnim.switches).forEach(k => {
                     const sw = cockpitAnim.switches[k];
                     if (k === 'ENTER' && state.portInRange) {
@@ -3764,6 +3848,11 @@ function animate(now) {
             cockpitAnim.leftHand.position.z += (targetLZ - cockpitAnim.leftHand.position.z) * 16 * dt;
             cockpitAnim.leftHand.rotation.x += (targetRotX - cockpitAnim.leftHand.rotation.x) * 14 * dt;
             cockpitAnim.leftHand.rotation.y += (targetRotY - cockpitAnim.leftHand.rotation.y) * 14 * dt;
+        }
+
+        // Update unified cockpit's live CRT radar, shield orb, trench wireframe & telemetry screens!
+        if (cockpitAnim.updateExtra) {
+            cockpitAnim.updateExtra(dt, now, state);
         }
 
         // 2b. Update 3-Second Laser Evasion Maneuver (SHIFT Key — Blue Jet Stream Around Ship!)
@@ -4482,6 +4571,7 @@ function animate(now) {
         p.material.opacity = Math.max(0, u.life);
         if (u.life <= 0) {
             scene.remove(p);
+            if (p.material) p.material.dispose();
             particles.splice(i, 1);
         }
     }

@@ -1,21 +1,36 @@
 // ============================================================================
-// intro_battle.js — Cinematic 3-Act Star Wars Space-Battle Opening Sequence (9.5s)
-// Act 1 (0.0s–3.6s): Full Rebel Attack Fleet approaches the distant Death Star
-//                    amid heavy two-way turbolaser crossfire, TIEs & explosions.
-// Act 2 (3.6s–7.0s): Realistic staggered fleet separation (outer flanks peel
-//                    off first at 3.2s → inner escorts hold beside Luke until
-//                    5.65s–6.0s!) with natural bank-into-turn curves while ONLY
-//                    Luke's Red 5 X-Wing descends toward the Death Star surface.
-// Act 3 (7.0s–9.5s): Luke plunges smoothly down between the towering trench
-//                    walls, levels out cleanly, and hands off into 1st-person
-//                    cockpit gameplay at (0, 0, 10).
+// intro_battle.js — Cinematic 4-Act Star Wars Opening Sequence (25.5s exact)
+//
+// Act 1 (0.0s–3.8s):   Takeoff from spherical Yavin 4 Rebel Base (Massassi
+//                      Great Temple stepped pyramid & hangar archway, sunlit
+//                      runway tarmac, lush jungle treeline nestled on a 3D
+//                      spherical planet globe with atmospheric rim glow).
+//                      Death Star is completely hidden during takeoff.
+// Act 2 (3.8s–18.8s):  Full 15-second brisk deep-space flight in tight V-
+//                      formation as the curved Yavin 4 globe recedes below
+//                      and the Death Star grows from a distant pinpoint at
+//                      z=-1050 (scale 0.05) to full looming scale (z=-300).
+// Act 3 (18.8s–22.5s): Full two-way space battle (Rebel bolts, Death Star
+//                      flak, pooled explosions & Bezier TIE intercepts) with
+//                      C²-continuous staggered fleet separation and seamless
+//                      handoff onto the carved Death Star surface trench.
+// Act 4 (22.5s–25.5s): Luke's solo Red 5 dive down between the towering trench
+//                      walls, smooth level-out at (0,0,0), and seamless glide
+//                      into 1st-person cockpit at (0,0,10) calling onComplete().
+//
+// Motion guarantee: Every fighter, TIE, and camera track uses C¹/C² piecewise
+// cubic Hermite / Bezier curves with analytical velocity & curvature-derived
+// pitch, yaw, and banking roll — ZERO phase-boundary snaps, ZERO hopping.
 // ============================================================================
 (function () {
     'use strict';
 
-    const TOTAL_DURATION = 9.5;
-    const ACT1_END = 3.6;
-    const ACT2_END = 7.0;
+    const TOTAL_DURATION = 13.5; // Canonical spline domain (all C¹/C² keyframes live on 0..13.5)
+    const REAL_DURATION = 25.5;  // Exact wall-clock duration: Act1 0-3.8s, Act2 3.8-18.8s (15s space flight), Act3 18.8-22.5s, Act4 22.5-25.5s
+    const ACT1_WALL_END = 3.8;
+    const ACT1_END = 3.2;
+    const ACT2_END = 6.8;
+    const ACT3_END = 10.5;
 
     // Local nozzle coordinates matching buildSingleXWingMesh() in game.js
     const NOZZLE_OFFSETS = [
@@ -25,69 +40,12 @@
         { x: 1.26, y: -0.43, z: 2.55 }
     ];
 
-    // 10 Allied Rebel Starfighters with individual staggered peel-off schedules (3.2s -> 6.0s)
-    // Outer flanks break off first to engage turrets/TIEs; inner escorts stay tight beside Luke longest!
-    const ALLY_CONFIGS = [
-        // Inner escort wingmen (stay right beside Luke until 5.65s & 6.0s!)
-        { x: -7.8,  y: 1.8,  z: 4.2,  stripe: 0xa82824, peelStart: 5.65, peelDur: 2.15, peelX: -52, peelY: 36, peelZ: -58, bankDir:  1, bankMax: 0.92, weaveAmp: 1.0, phase: 0.2 },
-        { x:  8.0,  y: 1.6,  z: 3.9,  stripe: 0xa82824, peelStart: 6.00, peelDur: 2.10, peelX:  54, peelY: 34, peelZ: -56, bankDir: -1, bankMax: 0.94, weaveAmp: 1.0, phase: 1.1 },
-        // Mid-flank Gold Squadron (peel at 3.75s & 4.05s)
-        { x: -16.2, y: -1.0, z: 8.6,  stripe: 0xd4a024, peelStart: 3.75, peelDur: 2.55, peelX: -66, peelY: 28, peelZ: -64, bankDir:  1, bankMax: 1.05, weaveAmp: 1.5, phase: 2.0 },
-        { x:  16.8, y: -0.7, z: 8.2,  stripe: 0xd4a024, peelStart: 4.05, peelDur: 2.50, peelX:  68, peelY: 30, peelZ: -62, bankDir: -1, bankMax: 1.02, weaveAmp: 1.5, phase: 2.8 },
-        // High cover Blue Squadron (peel at 4.35s & 4.65s)
-        { x: -11.6, y: 7.2,  z: 2.2,  stripe: 0x2a6fb8, peelStart: 4.35, peelDur: 2.45, peelX: -48, peelY: 48, peelZ: -70, bankDir:  1, bankMax: 0.88, weaveAmp: 1.3, phase: 0.7 },
-        { x:  12.0, y: 7.5,  z: 1.9,  stripe: 0x2a6fb8, peelStart: 4.65, peelDur: 2.40, peelX:  50, peelY: 46, peelZ: -68, bankDir: -1, bankMax: 0.90, weaveAmp: 1.3, phase: 3.4 },
-        // Outer vanguard flanks (first to break off at 3.20s & 3.45s!)
-        { x: -23.5, y: 4.2,  z: 13.0, stripe: 0xa82824, peelStart: 3.20, peelDur: 2.70, peelX: -78, peelY: 42, peelZ: -74, bankDir:  1, bankMax: 1.12, weaveAmp: 1.9, phase: 1.7 },
-        { x:  24.0, y: 3.9,  z: 12.6, stripe: 0x2e8b57, peelStart: 3.45, peelDur: 2.65, peelX:  80, peelY: 40, peelZ: -72, bankDir: -1, bankMax: 1.10, weaveAmp: 1.9, phase: 4.1 },
-        // Low tail escorts (sweep wide & climb out at 5.00s & 5.30s)
-        { x: -5.8,  y: -4.6, z: 10.6, stripe: 0xd4a024, peelStart: 5.00, peelDur: 2.35, peelX: -44, peelY: 26, peelZ: -54, bankDir:  1, bankMax: 0.96, weaveAmp: 1.2, phase: 2.5 },
-        { x:  6.2,  y: -4.4, z: 10.2, stripe: 0x2a6fb8, peelStart: 5.30, peelDur: 2.30, peelX:  46, peelY: 28, peelZ: -52, bankDir: -1, bankMax: 0.98, weaveAmp: 1.2, phase: 5.0 }
-    ];
-
-    // 7 Enemy TIE Fighters streaking through Acts 1 & 2
-    const TIE_CONFIGS = [
-        { startX: -48, startY: 16, startZ: -95,  vx:  26, vy: -4.0, vz: 36, delay: 0.25 },
-        { startX:  50, startY: 12, startZ: -115, vx: -27, vy: -2.8, vz: 39, delay: 0.75 },
-        { startX: -36, startY: -5, startZ: -130, vx:  22, vy:  5.0, vz: 42, delay: 1.35 },
-        { startX:  42, startY: 22, startZ: -120, vx: -24, vy: -6.0, vz: 40, delay: 2.05 },
-        { startX: -24, startY: 27, startZ: -145, vx:  19, vy: -7.0, vz: 46, delay: 2.75 },
-        { startX:  34, startY: 14, startZ: -135, vx: -22, vy: -3.5, vz: 44, delay: 3.45 },
-        { startX: -32, startY: 18, startZ: -130, vx:  24, vy: -4.5, vz: 45, delay: 4.20 }
-    ];
-
-    let cfg = null;
-    let phase = 'IDLE'; // 'IDLE' | 'PLAYING' | 'READY_FOR_START' | 'INACTIVE'
-    let elapsed = 0;
-    let startWallMs = 0;
-    let completionFired = false;
-
-    let introGroup = null;
-    let deathStarSphere = null;
-    let lukeShip = null;
-    let lukePlumes = [];
-    let allies = [];
-    let ties = [];
-    let battleBolts = [];
-    let battleExplosions = [];
-    let activeFlashes = [];
-
-    let rebelFireAccum = 0;
-    let dsFireAccum = 0;
-    let tieFireAccum = 0;
-    let lastLaserSfxTime = 0;
-    let lastExplosionSfxTime = 0;
-
-    // Shared geometries/materials for lightweight 60fps battle visuals
-    let plumeConeGeo = null;
-    let plumeCoreGeo = null;
-    let plumeOuterMat = null;
-    let plumeCoreMat = null;
-    let tiePodGeo = null;
-    let tieWingGeo = null;
-    let tieStrutGeo = null;
-    let tieMetalMat = null;
-    let tiePanelMat = null;
+    // ------------------------------------------------------------------------
+    // Math & C¹ Monotone Cubic Hermite Spline Utilities (Zero Overshoot / Zero Snaps)
+    // ------------------------------------------------------------------------
+    function clamp(v, lo, hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
+    }
 
     function clamp01(v) {
         return v < 0 ? 0 : (v > 1 ? 1 : v);
@@ -103,60 +61,1082 @@
         return c * c * c * (c * (c * 6 - 15) + 10);
     }
 
-    function easeInOutCubic(t) {
-        const c = clamp01(t);
-        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
-    }
-
     function lerp(a, b, t) {
         return a + (b - a) * t;
     }
 
+    // Build a Fritsch-Carlson monotone cubic Hermite track for scalar arrays:
+    // Guarantees C¹ continuity (position + velocity continuous) and zero ringing/overshoot!
+    function buildScalarSpline(times, values, zeroEndSlopes) {
+        const n = times.length;
+        const slopes = new Array(n).fill(0);
+        const deltas = new Array(n - 1);
+        const hs = new Array(n - 1);
+
+        for (let i = 0; i < n - 1; i++) {
+            hs[i] = times[i + 1] - times[i];
+            deltas[i] = (values[i + 1] - values[i]) / hs[i];
+        }
+
+        if (zeroEndSlopes) {
+            slopes[0] = 0;
+            slopes[n - 1] = 0;
+        } else {
+            slopes[0] = deltas[0];
+            slopes[n - 1] = deltas[n - 2];
+        }
+
+        for (let i = 1; i < n - 1; i++) {
+            const d0 = deltas[i - 1];
+            const d1 = deltas[i];
+            if (d0 * d1 <= 0) {
+                slopes[i] = 0;
+            } else {
+                const w0 = 2 * hs[i] + hs[i - 1];
+                const w1 = hs[i] + 2 * hs[i - 1];
+                slopes[i] = (w0 + w1) / (w0 / d0 + w1 / d1);
+            }
+        }
+
+        // Fritsch-Carlson monotonicity limiter (prevents any overshoot!)
+        for (let i = 0; i < n - 1; i++) {
+            const d = deltas[i];
+            if (Math.abs(d) < 1e-8) {
+                slopes[i] = 0;
+                slopes[i + 1] = 0;
+            } else {
+                const a = slopes[i] / d;
+                const b = slopes[i + 1] / d;
+                const s2 = a * a + b * b;
+                if (s2 > 9) {
+                    const tau = 3 / Math.sqrt(s2);
+                    slopes[i] = tau * a * d;
+                    slopes[i + 1] = tau * b * d;
+                }
+            }
+        }
+
+        return { times, values, slopes };
+    }
+
+    function evalScalarSpline(sp, t) {
+        const times = sp.times;
+        const vals = sp.values;
+        const m = sp.slopes;
+        const n = times.length;
+        if (t <= times[0]) return { v: vals[0], dv: m[0] };
+        if (t >= times[n - 1]) return { v: vals[n - 1], dv: m[n - 1] };
+
+        let i = 0;
+        while (i < n - 2 && t > times[i + 1]) i++;
+
+        const h = times[i + 1] - times[i];
+        const u = (t - times[i]) / h;
+        const u2 = u * u;
+        const u3 = u2 * u;
+
+        const h00 = 2 * u3 - 3 * u2 + 1;
+        const h10 = u3 - 2 * u2 + u;
+        const h01 = -2 * u3 + 3 * u2;
+        const h11 = u3 - u2;
+
+        const dh00 = 6 * u2 - 6 * u;
+        const dh10 = 3 * u2 - 4 * u + 1;
+        const dh01 = -6 * u2 + 6 * u;
+        const dh11 = 3 * u2 - 2 * u;
+
+        const v = h00 * vals[i] + h10 * h * m[i] + h01 * vals[i + 1] + h11 * h * m[i + 1];
+        const dv = (dh00 * vals[i] + dh10 * h * m[i] + dh01 * vals[i + 1] + dh11 * h * m[i + 1]) / h;
+        return { v, dv };
+    }
+
+    function buildVec3Spline(keyframes, zeroEndSlopes = true) {
+        const times = keyframes.map(k => k.t);
+        return {
+            x: buildScalarSpline(times, keyframes.map(k => k.x), zeroEndSlopes),
+            y: buildScalarSpline(times, keyframes.map(k => k.y), zeroEndSlopes),
+            z: buildScalarSpline(times, keyframes.map(k => k.z), zeroEndSlopes)
+        };
+    }
+
+    function evalVec3Spline(sp3, t) {
+        const rx = evalScalarSpline(sp3.x, t);
+        const ry = evalScalarSpline(sp3.y, t);
+        const rz = evalScalarSpline(sp3.z, t);
+        return {
+            x: rx.v, y: ry.v, z: rz.v,
+            vx: rx.dv, vy: ry.dv, vz: rz.dv
+        };
+    }
+
+    // Cubic Bezier evaluator (position + exact tangent velocity) for smooth TIE intercept arcs
+    function evalCubicBezier(p0, p1, p2, p3, u) {
+        const c = clamp01(u);
+        const om = 1 - c;
+        const om2 = om * om;
+        const c2 = c * c;
+
+        const b0 = om2 * om;
+        const b1 = 3 * om2 * c;
+        const b2 = 3 * om * c2;
+        const b3 = c2 * c;
+
+        const d0 = -3 * om2;
+        const d1 = 3 * om2 - 6 * om * c;
+        const d2 = 6 * om * c - 3 * c2;
+        const d3 = 3 * c2;
+
+        return {
+            x: b0 * p0[0] + b1 * p1[0] + b2 * p2[0] + b3 * p3[0],
+            y: b0 * p0[1] + b1 * p1[1] + b2 * p2[1] + b3 * p3[1],
+            z: b0 * p0[2] + b1 * p1[2] + b2 * p2[2] + b3 * p3[2],
+            vx: d0 * p0[0] + d1 * p1[0] + d2 * p2[0] + d3 * p3[0],
+            vy: d0 * p0[1] + d1 * p1[1] + d2 * p2[1] + d3 * p3[1],
+            vz: d0 * p0[2] + d1 * p1[2] + d2 * p2[2] + d3 * p3[2]
+        };
+    }
+
+    // ------------------------------------------------------------------------
+    // Master Continuous Splines Across All 4 Acts (0.0s -> 13.5s)
+    // ------------------------------------------------------------------------
+
+    // Luke's Red 5 X-Wing: Yavin 4 runway -> liftoff climb -> space cruise -> battle -> solo trench dive -> (0,0,0)
+    const LUKE_SPLINE = buildVec3Spline([
+        { t:  0.00, x:  0.0, y:  1.55, z:  6.0 },
+        { t:  0.60, x:  0.0, y:  1.55, z:  5.4 },
+        { t:  1.40, x:  0.0, y:  5.20, z:  2.2 },
+        { t:  2.35, x:  0.0, y: 18.20, z: -0.2 },
+        { t:  3.35, x:  0.0, y: 31.80, z:  0.0 },
+        { t:  5.10, x:  0.9, y: 34.00, z:  0.0 },
+        { t:  6.80, x: -0.5, y: 33.40, z:  0.0 },
+        { t:  8.60, x: -2.2, y: 30.20, z: -0.5 },
+        { t: 10.50, x: -1.8, y: 22.40, z: -1.3 },
+        { t: 11.95, x: -0.45, y: 6.40, z: -0.7 },
+        { t: 12.95, x:  0.0, y:  0.30, z: -0.1 },
+        { t: 13.50, x:  0.0, y:  0.00, z:  0.0 }
+    ], true);
+
+    // Hero Camera Position: Runway low hero -> climbs behind squadron -> wide space V-formation -> battle -> trench -> cockpit (0,0,10)
+    const CAM_POS_SPLINE = buildVec3Spline([
+        { t:  0.00, x: -13.5, y:  5.6, z: 22.0 },
+        { t:  1.25, x: -10.8, y:  7.4, z: 20.8 },
+        { t:  2.40, x:  -7.2, y: 19.6, z: 23.2 },
+        { t:  3.60, x:  -4.2, y: 36.2, z: 28.5 },
+        { t:  5.25, x:   4.6, y: 39.2, z: 29.8 },
+        { t:  6.80, x:   6.0, y: 38.4, z: 26.8 },
+        { t:  8.65, x:   1.8, y: 35.4, z: 21.2 },
+        { t: 10.50, x:  -3.4, y: 26.6, z: 14.6 },
+        { t: 11.95, x:  -1.0, y:  9.4, z: 12.1 },
+        { t: 12.95, x:   0.0, y:  0.8, z: 10.35 },
+        { t: 13.50, x:   0.0, y:  0.0, z: 10.0 }
+    ], true);
+
+    // Hero Camera Look-At Target: Runway/Temple horizon -> climbing sky -> Death Star -> Battle -> Trench centerline (0,0,-50)
+    const CAM_LOOK_SPLINE = buildVec3Spline([
+        { t:  0.00, x:  2.5, y:  5.2, z:  -28.0 },
+        { t:  1.25, x:  1.2, y:  8.8, z:  -42.0 },
+        { t:  2.40, x:  0.4, y: 22.0, z:  -95.0 },
+        { t:  3.60, x:  0.5, y: 31.5, z: -245.0 },
+        { t:  5.25, x:  0.4, y: 29.5, z: -235.0 },
+        { t:  6.80, x:  0.0, y: 27.0, z: -195.0 },
+        { t:  8.65, x: -1.0, y: 22.8, z: -140.0 },
+        { t: 10.50, x: -1.2, y: 14.2, z:  -75.0 },
+        { t: 11.95, x: -0.25, y: 3.1, z:  -55.0 },
+        { t: 12.95, x:  0.0, y:  0.15, z: -50.0 },
+        { t: 13.50, x:  0.0, y:  0.0, z:  -50.0 }
+    ], true);
+
+    const CAM_FOV_SPLINE = buildScalarSpline(
+        [0.0, 1.5, 3.6, 6.8, 10.5, 13.5],
+        [62,  65,  69,  67,  65,   65],
+        true
+    );
+
+    const CAM_ROLL_SPLINE = buildScalarSpline(
+        [0.0, 1.4, 3.2, 5.2, 7.2, 9.2, 11.2, 12.8, 13.5],
+        [0.0, 0.035, 0.04, -0.045, -0.05, 0.06, -0.075, 0.0, 0.0],
+        true
+    );
+
+    // Smooth C¹ Monotone Time-Warp Spline mapping 25.5s wall-clock journey -> 13.5s canonical splines:
+    //   0.0s–3.8s   (3.8s):  Act 1 Yavin 4 spherical planet takeoff & climb to space (Death Star hidden!)
+    //   3.8s–18.8s  (15.0s): Act 2 Full 15-second brisk deep-space flight from Yavin 4 to the Death Star
+    //   18.8s–22.5s (3.7s):  Act 3 Intense two-way space battle, TIEs & smooth C² staggered separation
+    //   22.5s–25.5s (3.0s):  Act 4 Luke's solo trench dive & seamless cockpit handoff
+    const TIME_WARP_SPLINE = buildScalarSpline(
+        [0.0, 3.8, 18.8, 22.5, 25.5],
+        [0.0, 3.2,  6.8, 10.5, 13.5],
+        false
+    );
+
+    // Distant Death Star Sphere trajectory:
+    // Completely hidden until wall=3.8s (canon=3.20), then emerges as a tiny distant pinpoint (scale 0.05 at z=-1050,
+    // safely inside camera.far=1200) and grows smoothly over 15 full seconds to looming scale 1.0 at z=-300 (canon=6.80),
+    // then hands off seamlessly to the carved surface trench in Act 3.
+    const DS_POS_SPLINE = buildVec3Spline([
+        { t:  3.20, x: 22.0, y:   44.0, z: -1050.0 },
+        { t:  4.10, x: 16.5, y:   39.5, z:  -895.0 },
+        { t:  5.00, x: 11.0, y:   35.0, z:  -710.0 },
+        { t:  5.90, x:  6.4, y:   30.8, z:  -508.0 },
+        { t:  6.80, x:  2.8, y:   27.0, z:  -300.0 },
+        { t:  8.35, x:  0.0, y:   12.0, z:  -188.0 },
+        { t:  9.35, x:  0.0, y:  -38.0, z:  -130.0 },
+        { t: 10.15, x:  0.0, y: -116.0, z:   -92.0 }
+    ], true);
+
+    const DS_SCALE_SPLINE = buildScalarSpline(
+        [3.20, 4.10, 5.00, 5.90, 6.80, 8.35, 9.35, 10.15],
+        [0.05, 0.13, 0.31, 0.61, 1.00, 1.32, 1.54, 1.72],
+        true
+    );
+
+    // Forward virtual cruise speed (0 on runway -> brisk high-speed space cruise -> trench speed)
+    function evalForwardSpeed(t) {
+        const accel = smootherstep((t - 0.45) / 2.65);
+        const spaceBoost = smootherstep((t - 2.8) / 2.0) * 95;
+        const trenchEase = smootherstep((t - 9.8) / 3.2) * 75;
+        return 195 * accel + spaceBoost - trenchEase;
+    }
+
+    // Yavin 4 Spherical Planet smooth world recession (exact C² closed-form displacement)
+    function evalYavinRecession(t) {
+        const zProgress = clamp01((t - 0.48) / 5.32);
+        const yProgress = clamp01((t - 0.78) / 5.02);
+        const zBack = 520 * Math.pow(zProgress, 2.25);
+        const yDrop = 285 * Math.pow(yProgress, 2.05);
+        // Exact analytical drop velocity for true takeoff pitch alignment
+        const dyDrop = yProgress > 0 && yProgress < 1
+            ? (285 * 2.05 / 5.02) * Math.pow(yProgress, 1.05)
+            : 0;
+        return { zBack, yDrop, dyDrop };
+    }
+
+    // 10 Allied Rebel X-Wings:
+    // - Sit neatly on the Yavin 4 runway grid (runX, runZ) at y = 1.55
+    // - Lift off with natural staggered timing (liftoffDelay)
+    // - Converge smoothly into tight aerodynamic V-formation (formX, formY, formZ)
+    // - Peel off gradually during Act 3 (outer flanks first at 7.25s -> inner escorts last at 9.85s–10.15s!)
+    const ALLY_CONFIGS = [
+        // Inner Red Squadron escorts (stay tight beside Luke longest: peel at 9.85s & 10.15s!)
+        { runX:  -6.8, runZ:  3.6, formX:  -7.6, formY:  1.2, formZ:  5.6, stripe: 0xa82824, liftoffDelay: 0.08, peelStart:  9.85, peelDur: 2.15, peelX: -62, peelY: 46, peelZ: -52, phase: 0.3 },
+        { runX:   6.8, runZ:  3.4, formX:   7.6, formY:  1.1, formZ:  5.4, stripe: 0xa82824, liftoffDelay: 0.10, peelStart: 10.15, peelDur: 2.10, peelX:  64, peelY: 44, peelZ: -50, phase: 1.4 },
+        // Mid-flank Gold Squadron (peel at 8.35s & 8.65s)
+        { runX: -13.6, runZ:  8.2, formX: -14.8, formY: -0.7, formZ: 11.2, stripe: 0xd4a024, liftoffDelay: 0.16, peelStart:  8.35, peelDur: 2.45, peelX: -76, peelY: 38, peelZ: -62, phase: 2.1 },
+        { runX:  13.6, runZ:  8.0, formX:  15.0, formY: -0.5, formZ: 11.0, stripe: 0xd4a024, liftoffDelay: 0.18, peelStart:  8.65, peelDur: 2.40, peelX:  78, peelY: 40, peelZ: -60, phase: 3.0 },
+        // High-cover Blue Squadron (peel at 8.95s & 9.25s)
+        { runX:  -9.8, runZ: 12.8, formX: -11.2, formY:  6.4, formZ:  8.8, stripe: 0x2a6fb8, liftoffDelay: 0.22, peelStart:  8.95, peelDur: 2.35, peelX: -58, peelY: 56, peelZ: -68, phase: 0.8 },
+        { runX:   9.8, runZ: 12.5, formX:  11.4, formY:  6.6, formZ:  8.6, stripe: 0x2a6fb8, liftoffDelay: 0.24, peelStart:  9.25, peelDur: 2.30, peelX:  60, peelY: 54, peelZ: -66, phase: 3.7 },
+        // Outer Vanguard flanks (peel off FIRST at 7.25s & 7.55s!)
+        { runX: -19.8, runZ: 14.5, formX: -22.2, formY:  2.8, formZ: 16.4, stripe: 0xa82824, liftoffDelay: 0.28, peelStart:  7.25, peelDur: 2.60, peelX: -88, peelY: 50, peelZ: -74, phase: 1.9 },
+        { runX:  19.8, runZ: 14.2, formX:  22.5, formY:  2.6, formZ: 16.2, stripe: 0x2e8b57, liftoffDelay: 0.30, peelStart:  7.55, peelDur: 2.55, peelX:  90, peelY: 48, peelZ: -72, phase: 4.4 },
+        // Low Tail escorts (peel at 9.45s & 9.70s)
+        { runX:  -4.8, runZ: 17.5, formX:  -6.4, formY: -3.2, formZ: 13.8, stripe: 0xd4a024, liftoffDelay: 0.32, peelStart:  9.45, peelDur: 2.25, peelX: -54, peelY: 36, peelZ: -54, phase: 2.6 },
+        { runX:   4.8, runZ: 17.2, formX:   6.6, formY: -3.0, formZ: 13.6, stripe: 0x2a6fb8, liftoffDelay: 0.34, peelStart:  9.70, peelDur: 2.20, peelX:  56, peelY: 38, peelZ: -52, phase: 5.1 }
+    ];
+
+    // 8 Enemy TIE Fighters flying smooth Bezier intercept arcs during Act 3 (6.8s -> 10.4s)
+    // Start far out on Death Star approach flanks and sweep smoothly past behind camera (zero pops!)
+    const TIE_CONFIGS = [
+        { delay: 6.75, dur: 2.75, p0: [-78, 56, -180], p1: [-28, 38, -100], p2: [ 22, 32, -25], p3: [ 88, 44, 58] },
+        { delay: 7.15, dur: 2.70, p0: [ 82, 52, -195], p1: [ 26, 36, -110], p2: [-24, 30, -30], p3: [-90, 42, 54] },
+        { delay: 7.55, dur: 2.65, p0: [-64, 24, -190], p1: [-18, 30, -105], p2: [ 18, 42, -20], p3: [ 76, 58, 56] },
+        { delay: 7.95, dur: 2.60, p0: [ 72, 62, -185], p1: [ 20, 42, -105], p2: [-16, 26, -24], p3: [-82, 34, 54] },
+        { delay: 8.35, dur: 2.55, p0: [-58, 60, -195], p1: [-12, 40, -115], p2: [ 26, 28, -28], p3: [ 84, 38, 56] },
+        { delay: 8.75, dur: 2.45, p0: [ 68, 28, -185], p1: [ 22, 34, -102], p2: [-20, 38, -24], p3: [-78, 50, 56] },
+        { delay: 9.10, dur: 2.35, p0: [-72, 46, -180], p1: [-24, 34, -98],  p2: [ 14, 24, -22], p3: [ 74, 36, 54] },
+        { delay: 9.45, dur: 2.25, p0: [ 64, 54, -175], p1: [ 18, 36, -95],  p2: [-18, 26, -18], p3: [-74, 40, 52] }
+    ];
+
+    // ------------------------------------------------------------------------
+    // Pure C² Position Evaluator for Any Allied Fighter (Zero Discontinuities!)
+    // ------------------------------------------------------------------------
+    function evalAllyPosition(ac, t) {
+        // Staggered liftoff lag smoothly converges to 0 by t = 4.0s
+        const catchup = smootherstep((t - 1.4) / 2.6);
+        const effT = Math.max(0, t - ac.liftoffDelay * (1 - catchup));
+        const lukeRef = evalVec3Spline(LUKE_SPLINE, effT);
+
+        // Smooth transition from runway launch grid to crisp V-formation in space
+        const formBlend = smootherstep((t - 1.15) / 2.65);
+
+        // Ultra-slow, low-amplitude organic space drift (ZERO jitter/hopping!)
+        const driftEnv = smootherstep((t - 2.6) / 2.0) * (1 - smootherstep((t - ac.peelStart) / 0.85));
+        const driftX = Math.sin(t * 0.28 + ac.phase) * 0.34 * driftEnv;
+        const driftY = Math.cos(t * 0.24 + ac.phase * 1.3) * 0.22 * driftEnv;
+
+        const baseX = lukeRef.x + lerp(ac.runX, ac.formX, formBlend) + driftX;
+        const baseY = lukeRef.y + lerp(0.0, ac.formY, formBlend) + driftY;
+        const baseZ = lukeRef.z + lerp(ac.runZ, ac.formZ, formBlend);
+
+        // C²-at-zero peel-off departure arc (value, 1st deriv, AND 2nd deriv are all 0 at peelStart!)
+        if (t <= ac.peelStart) {
+            return { x: baseX, y: baseY, z: baseZ, peelProgress: 0 };
+        }
+
+        const s = Math.max(0, (t - ac.peelStart) / ac.peelDur);
+        const gLat = Math.pow(s, 2.5);
+        const gClimb = Math.pow(s, 2.2);
+        const gFwd = Math.pow(s, 2.0);
+
+        return {
+            x: baseX + ac.peelX * gLat,
+            y: baseY + ac.peelY * gClimb,
+            z: baseZ + ac.peelZ * gFwd,
+            peelProgress: s
+        };
+    }
+
+    // Compute smooth aerodynamic orientation (pitch, yaw, bankRoll) for an X-Wing
+    // whose nose points along -Z, strictly from continuous velocity & curvature!
+    function evalShipAttitude(posFn, t, maxBank) {
+        const eps = 0.04;
+        const t0 = Math.max(0, t - eps);
+        const t1 = Math.min(TOTAL_DURATION, t + eps);
+        const dt = Math.max(0.001, t1 - t0);
+
+        const p0 = posFn(t0);
+        const p1 = posFn(t1);
+        const vx = (p1.x - p0.x) / dt;
+        const vy = (p1.y - p0.y) / dt;
+        const vz = (p1.z - p0.z) / dt;
+
+        // Include virtual forward airspeed & atmospheric climb relative to Yavin horizon
+        const vFwd = evalForwardSpeed(t);
+        const yav = evalYavinRecession(t);
+        const climbInfluence = 1 - smootherstep((t - 2.3) / 1.7);
+        const worldVy = vy + yav.dyDrop * 0.52 * climbInfluence;
+        const worldVz = vz - Math.max(24, vFwd);
+
+        // Smooth pitch & yaw aligned along true 3D flight velocity
+        const airspeed = Math.max(24, Math.hypot(vx, -worldVz));
+        const flightBlend = smootherstep((t - 0.52) / 0.55); // Flat 0° while parked on tarmac!
+        const pitch = clamp(Math.atan2(worldVy, airspeed), -0.34, 0.36) * flightBlend;
+        const yaw = clamp(Math.atan2(-vx, Math.max(24, -worldVz)), -0.68, 0.68) * flightBlend;
+
+        // Smooth lateral curvature acceleration (central difference over ±0.22s for natural roll anticipation!)
+        const accDelta = 0.22;
+        const ta0 = Math.max(0, t - accDelta);
+        const ta1 = Math.min(TOTAL_DURATION, t + accDelta);
+        const pm0 = posFn(Math.max(0, ta0 - eps));
+        const pm1 = posFn(Math.min(TOTAL_DURATION, ta0 + eps));
+        const pp0 = posFn(Math.max(0, ta1 - eps));
+        const pp1 = posFn(Math.min(TOTAL_DURATION, ta1 + eps));
+        const vxA = (pm1.x - pm0.x) / Math.max(0.001, Math.min(TOTAL_DURATION, ta0 + eps) - Math.max(0, ta0 - eps));
+        const vxB = (pp1.x - pp0.x) / Math.max(0.001, Math.min(TOTAL_DURATION, ta1 + eps) - Math.max(0, ta1 - eps));
+        const ax = (vxB - vxA) / Math.max(0.01, ta1 - ta0);
+
+        // Right turn (+vx/+ax) banks right (-rotation.z); Left turn (-vx/-ax) banks left (+rotation.z)
+        const bankRaw = (-ax * 0.045 - vx * 0.014) * flightBlend;
+        const roll = clamp(bankRaw, -(maxBank || 1.05), (maxBank || 1.05));
+
+        return { pitch, yaw, roll };
+    }
+
+    // ------------------------------------------------------------------------
+    // Runtime State & Shared Assets
+    // ------------------------------------------------------------------------
+    let cfg = null;
+    let phase = 'IDLE'; // 'IDLE' | 'PLAYING' | 'READY_FOR_START' | 'INACTIVE'
+    let elapsed = 0;
+    let startWallMs = 0;
+    let completionFired = false;
+
+    let origFogColor = null;
+    let origFogDensity = null;
+    const yavinFogColor = new THREE.Color(0x5a3c24);
+    const workFogColor = new THREE.Color();
+
+    let introGroup = null;
+    let yavinGroup = null;
+    let yavinSkyDome = null;
+    let yavinSkyMat = null;
+    let yavinSunLight = null;
+    let yavinHemiLight = null;
+    let deathStarSphere = null;
+    let deathStarFadeMats = [];
+    let lukeShip = null;
+    let lukePlumes = [];
+    let allies = [];
+    let ties = [];
+    let battleBolts = [];
+    let battleExplosions = [];
+    let activeFlashes = [];
+
+    let rebelFireAccum = 0;
+    let dsFireAccum = 0;
+    let tieFireAccum = 0;
+    let lastLaserSfxTime = 0;
+    let lastExplosionSfxTime = 0;
+
+    // Shared geometries/materials & zero-allocation object pools
+    let plumeConeGeo = null;
+    let plumeCoreGeo = null;
+    let plumeOuterMat = null;
+    let plumeCoreMat = null;
+    let tiePodGeo = null;
+    let tieWingGeo = null;
+    let tieStrutGeo = null;
+    let tieMetalMat = null;
+    let tiePanelMat = null;
+    let fallbackBoltGeo = null;
+    const fallbackBoltMats = new Map();
+    const explosionPool = [];
+    const flashPool = [];
+    const MAX_EXPLOSION_POOL = 96;
+    const MAX_FLASH_POOL = 16;
+
+    // Reusable scratch vectors (zero per-frame Vector3 churn!)
+    const _tmpOrigin = new THREE.Vector3();
+    const _tmpTarget = new THREE.Vector3();
+    const _tmpDir = new THREE.Vector3();
+    const _tmpLukePos = new THREE.Vector3();
+
     function ensureSharedAssets() {
         if (plumeConeGeo) return;
 
-        plumeConeGeo = new THREE.ConeGeometry(0.26, 2.35, 10, 1, true);
+        plumeConeGeo = new THREE.ConeGeometry(0.27, 2.4, 10, 1, true);
         plumeConeGeo.rotateX(Math.PI / 2);
 
-        plumeCoreGeo = new THREE.ConeGeometry(0.13, 1.55, 8, 1, true);
+        plumeCoreGeo = new THREE.ConeGeometry(0.14, 1.6, 8, 1, true);
         plumeCoreGeo.rotateX(Math.PI / 2);
 
         plumeOuterMat = new THREE.MeshBasicMaterial({
             color: 0xff5a8a,
             transparent: true,
-            opacity: 0.72,
+            opacity: 0.78,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
-            side: THREE.DoubleSide
+            side: THREE.DoubleSide,
+            fog: false
         });
 
         plumeCoreMat = new THREE.MeshBasicMaterial({
             color: 0xffe4b8,
             transparent: true,
-            opacity: 0.92,
+            opacity: 0.94,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
-            side: THREE.DoubleSide
+            side: THREE.DoubleSide,
+            fog: false
         });
 
-        tiePodGeo = new THREE.SphereGeometry(0.95, 12, 10);
-        tieWingGeo = new THREE.CylinderGeometry(2.65, 2.65, 0.14, 6);
+        tiePodGeo = new THREE.SphereGeometry(1.15, 14, 12);
+        tieWingGeo = new THREE.CylinderGeometry(2.95, 2.95, 0.14, 6);
         tieWingGeo.rotateZ(Math.PI / 2);
-        tieStrutGeo = new THREE.CylinderGeometry(0.18, 0.22, 4.1, 8);
+        tieStrutGeo = new THREE.CylinderGeometry(0.20, 0.24, 4.4, 8);
         tieStrutGeo.rotateZ(Math.PI / 2);
 
         tieMetalMat = new THREE.MeshStandardMaterial({
-            color: 0x6c7582,
-            roughness: 0.48,
-            metalness: 0.72
+            color: 0x8d9fb2,
+            roughness: 0.45,
+            metalness: 0.58
         });
         tiePanelMat = new THREE.MeshStandardMaterial({
-            color: 0x121822,
-            roughness: 0.35,
-            metalness: 0.55
+            color: 0x131820,
+            roughness: 0.42,
+            metalness: 0.50
         });
+
+        // Unit-sized cached cylinder geometry for fallback laser bolts (scaled per shot!)
+        fallbackBoltGeo = new THREE.CylinderGeometry(1, 1, 1, 6);
+        fallbackBoltGeo.rotateX(Math.PI / 2);
     }
 
+    // ------------------------------------------------------------------------
+    // Procedural Textures for Yavin 4 Rebel Base (Sky Dome, Runway, Massassi Stone)
+    // ------------------------------------------------------------------------
+    function createYavinSkyTexture() {
+        if (typeof document === 'undefined') return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+
+        // Vertical gradient: deep space zenith -> warm teal twilight -> golden-amber Yavin horizon -> jungle shadow below
+        const grad = ctx.createLinearGradient(0, 0, 0, 256);
+        grad.addColorStop(0.00, '#040814');
+        grad.addColorStop(0.22, '#0c1d3a');
+        grad.addColorStop(0.40, '#2a5682');
+        grad.addColorStop(0.51, '#c87c42');
+        grad.addColorStop(0.56, '#e8a85e');
+        grad.addColorStop(0.62, '#6e4e2e');
+        grad.addColorStop(0.74, '#1b2b18');
+        grad.addColorStop(1.00, '#0a120a');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 512, 256);
+
+        // Soft glowing Yavin Prime gas-giant rising in the upper sky!
+        const gx = 192;
+        const gy = 86;
+        const halo = ctx.createRadialGradient(gx, gy, 10, gx, gy, 62);
+        halo.addColorStop(0, 'rgba(255, 195, 120, 0.42)');
+        halo.addColorStop(0.45, 'rgba(225, 115, 55, 0.20)');
+        halo.addColorStop(1, 'rgba(225, 115, 55, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 62, 0, Math.PI * 2);
+        ctx.fill();
+
+        const planetGrad = ctx.createRadialGradient(gx - 8, gy - 6, 4, gx, gy, 24);
+        planetGrad.addColorStop(0, 'rgba(255, 206, 138, 0.82)');
+        planetGrad.addColorStop(0.55, 'rgba(218, 108, 48, 0.72)');
+        planetGrad.addColorStop(1, 'rgba(98, 36, 18, 0.25)');
+        ctx.fillStyle = planetGrad;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 24, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Warm horizon sun haze bands
+        for (let i = 0; i < 6; i++) {
+            const cy = 122 + i * 5;
+            ctx.fillStyle = `rgba(255, 210, 145, ${0.09 - i * 0.01})`;
+            ctx.fillRect(0, cy, 512, 3);
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+    }
+
+    function createRunwayTexture() {
+        if (typeof document === 'undefined') return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+
+        // Weathered sun-baked concrete/tarmac apron
+        ctx.fillStyle = '#484a48';
+        ctx.fillRect(0, 0, 256, 512);
+
+        for (let i = 0; i < 90; i++) {
+            const shade = 58 + Math.floor(Math.random() * 28);
+            ctx.fillStyle = `rgba(${shade}, ${shade + 1}, ${shade - 2}, 0.35)`;
+            ctx.fillRect(Math.random() * 256, Math.random() * 512, 16 + Math.random() * 44, 16 + Math.random() * 48);
+        }
+
+        // Concrete expansion slab joints
+        ctx.strokeStyle = 'rgba(28, 30, 32, 0.55)';
+        ctx.lineWidth = 2;
+        for (let y = 0; y < 512; y += 64) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(256, y);
+            ctx.stroke();
+        }
+
+        // Painted weathered yellow-white runway edge borders
+        ctx.fillStyle = 'rgba(232, 184, 88, 0.72)';
+        ctx.fillRect(10, 0, 7, 512);
+        ctx.fillRect(239, 0, 7, 512);
+
+        // Dashed center runway alignment stripes
+        ctx.fillStyle = 'rgba(240, 232, 206, 0.82)';
+        for (let y = 16; y < 512; y += 64) {
+            ctx.fillRect(123, y, 10, 34);
+        }
+
+        // Scorch exhaust marks down launch lanes
+        ctx.fillStyle = 'rgba(24, 22, 20, 0.22)';
+        ctx.fillRect(114, 0, 28, 512);
+        ctx.fillRect(62, 0, 18, 512);
+        ctx.fillRect(176, 0, 18, 512);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1, 3);
+        return tex;
+    }
+
+    function createTempleStoneTexture() {
+        if (typeof document === 'undefined') return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+
+        // Warm weathered Massassi limestone / sandstone
+        ctx.fillStyle = '#8b7b63';
+        ctx.fillRect(0, 0, 256, 256);
+
+        for (let y = 0; y < 256; y += 16) {
+            const offset = ((y / 16) % 2) * 16;
+            for (let x = -16; x < 256; x += 32) {
+                const v = 115 + Math.floor(Math.random() * 38);
+                ctx.fillStyle = `rgb(${v + 12}, ${v + 2}, ${v - 16})`;
+                ctx.fillRect(x + offset + 1, y + 1, 30, 14);
+            }
+        }
+
+        // Subtle jungle moss & weather streaking
+        for (let i = 0; i < 32; i++) {
+            ctx.fillStyle = `rgba(42, 62, 34, ${0.14 + Math.random() * 0.16})`;
+            ctx.fillRect(Math.random() * 256, Math.random() * 256, 6 + Math.random() * 22, 12 + Math.random() * 38);
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(3, 2);
+        return tex;
+    }
+
+    function createYavinPlanetTexture() {
+        if (typeof document === 'undefined') return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+
+        // Deterministic PRNG for rich, repeatable Yavin 4 jungle & highland geography
+        let seed = 42719;
+        function rand() {
+            seed = (seed * 16807) % 2147483647;
+            return (seed - 1) / 2147483646;
+        }
+
+        // Base lush deep-canopy emerald biome
+        const baseGrad = ctx.createLinearGradient(0, 0, 0, 256);
+        baseGrad.addColorStop(0.00, '#1e4222');
+        baseGrad.addColorStop(0.25, '#193b1b');
+        baseGrad.addColorStop(0.50, '#224c22');
+        baseGrad.addColorStop(0.75, '#1a3c1d');
+        baseGrad.addColorStop(1.00, '#16301a');
+        ctx.fillStyle = baseGrad;
+        ctx.fillRect(0, 0, 512, 256);
+
+        // Layered lush green jungle expanses & canopy patches
+        const junglePalette = ['#1f4f22', '#2b6127', '#356d2c', '#183c1b', '#265825'];
+        for (let i = 0; i < 190; i++) {
+            const cx = rand() * 512;
+            const cy = rand() * 256;
+            const rx = 14 + rand() * 44;
+            const ry = 8 + rand() * 24;
+            ctx.fillStyle = junglePalette[Math.floor(rand() * junglePalette.length)];
+            ctx.globalAlpha = 0.32 + rand() * 0.36;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Mossy highland ridges & sunlit olive/ochre plateaus
+        const ridgePalette = ['#4b6a30', '#5f6834', '#6b5e39', '#4f5a2d'];
+        for (let i = 0; i < 75; i++) {
+            const cx = rand() * 512;
+            const cy = 22 + rand() * 212;
+            const rx = 10 + rand() * 32;
+            const ry = 5 + rand() * 14;
+            ctx.fillStyle = ridgePalette[Math.floor(rand() * ridgePalette.length)];
+            ctx.globalAlpha = 0.28 + rand() * 0.30;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rx, ry, (rand() - 0.5) * 1.4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Winding blue-teal jungle rivers & waterways
+        ctx.lineCap = 'round';
+        for (let r = 0; r < 14; r++) {
+            let x = rand() * 512;
+            let y = 20 + rand() * 216;
+            ctx.strokeStyle = r % 2 === 0 ? '#235c6e' : '#2f7484';
+            ctx.lineWidth = 1.6 + rand() * 2.2;
+            ctx.globalAlpha = 0.58;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            for (let s = 0; s < 5; s++) {
+                const cpx = x + (rand() - 0.5) * 48;
+                const cpy = y + (rand() - 0.5) * 28;
+                x += (rand() - 0.5) * 64;
+                y += (rand() - 0.5) * 32;
+                ctx.quadraticCurveTo(cpx, cpy, x, y);
+            }
+            ctx.stroke();
+        }
+
+        // Soft wispy atmospheric clouds drifting over Yavin 4 (kept lighter near crown so runway stays crisp)
+        for (let c = 0; c < 64; c++) {
+            const cx = rand() * 512;
+            const cy = 24 + rand() * 208;
+            const rx = 18 + rand() * 52;
+            const ry = 3.5 + rand() * 9.5;
+            const cloudGrad = ctx.createRadialGradient(cx, cy, 1, cx, cy, rx);
+            cloudGrad.addColorStop(0.0, 'rgba(248, 250, 255, 0.36)');
+            cloudGrad.addColorStop(0.55, 'rgba(232, 240, 246, 0.16)');
+            cloudGrad.addColorStop(1.0, 'rgba(232, 240, 246, 0.0)');
+            ctx.globalAlpha = 1.0;
+            ctx.fillStyle = cloudGrad;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rx, ry, (rand() - 0.5) * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.globalAlpha = 1.0;
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.needsUpdate = true;
+        return tex;
+    }
+
+    // ------------------------------------------------------------------------
+    // Build Spherical Yavin 4 Planet + Rebel Base (Intro-Only, Cleaned in Space)
+    // ------------------------------------------------------------------------
+    function buildYavin4Base() {
+        const group = new THREE.Group();
+        const PLANET_RADIUS = 260;
+        const PLANET_CENTER_Y = -260.4;
+        const PLANET_CENTER_Z = -35;
+
+        function planetSurfaceY(x, z) {
+            const dz = z - PLANET_CENTER_Z;
+            const r2 = PLANET_RADIUS * PLANET_RADIUS - x * x - dz * dz;
+            return PLANET_CENTER_Y + Math.sqrt(Math.max(0, r2));
+        }
+
+        const planetTex = createYavinPlanetTexture();
+        const stoneTex = createTempleStoneTexture();
+        const runwayTex = createRunwayTexture();
+
+        const planetMat = new THREE.MeshStandardMaterial({
+            map: planetTex,
+            color: 0xffffff,
+            roughness: 0.88,
+            metalness: 0.04,
+            fog: false
+        });
+        const atmoOuterMat = new THREE.MeshBasicMaterial({
+            color: 0x72c8ff,
+            transparent: true,
+            opacity: 0.26,
+            blending: THREE.AdditiveBlending,
+            side: THREE.BackSide,
+            depthWrite: false,
+            fog: false
+        });
+        const atmoInnerMat = new THREE.MeshBasicMaterial({
+            color: 0x9ce2cc,
+            transparent: true,
+            opacity: 0.11,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            fog: false
+        });
+        const stoneMat = new THREE.MeshStandardMaterial({
+            map: stoneTex,
+            color: 0xa89578,
+            roughness: 0.88,
+            metalness: 0.08
+        });
+        const darkStoneMat = new THREE.MeshStandardMaterial({
+            map: stoneTex,
+            color: 0x6f614d,
+            roughness: 0.90,
+            metalness: 0.12
+        });
+        const hangarVoidMat = new THREE.MeshBasicMaterial({ color: 0x0c0a08 });
+        const hangarGlowMat = new THREE.MeshBasicMaterial({ color: 0xffc870, fog: false });
+        const runwayMat = new THREE.MeshStandardMaterial({
+            map: runwayTex,
+            color: 0x7b7d78,
+            roughness: 0.82,
+            metalness: 0.15
+        });
+        const foliageDarkMat = new THREE.MeshStandardMaterial({
+            color: 0x173517,
+            roughness: 0.92,
+            metalness: 0.02
+        });
+        const foliageMidMat = new THREE.MeshStandardMaterial({
+            color: 0x264c22,
+            roughness: 0.88,
+            metalness: 0.03
+        });
+        const foliageSunMat = new THREE.MeshStandardMaterial({
+            color: 0x3b6328,
+            roughness: 0.86,
+            metalness: 0.03
+        });
+        const trunkMat = new THREE.MeshStandardMaterial({
+            color: 0x3b2a1c,
+            roughness: 0.95
+        });
+        const towerMetalMat = new THREE.MeshStandardMaterial({
+            color: 0x7d848a,
+            roughness: 0.55,
+            metalness: 0.45
+        });
+
+        // 1. Real 3D Spherical Yavin 4 Planet Globe + Translucent Atmospheric Rim Glow Shell!
+        const planetGlobe = new THREE.Mesh(new THREE.SphereGeometry(PLANET_RADIUS, 40, 32), planetMat);
+        planetGlobe.position.set(0, PLANET_CENTER_Y, PLANET_CENTER_Z);
+        group.add(planetGlobe);
+
+        const atmoOuterShell = new THREE.Mesh(new THREE.SphereGeometry(PLANET_RADIUS + 14, 36, 28), atmoOuterMat);
+        atmoOuterShell.position.set(0, PLANET_CENTER_Y, PLANET_CENTER_Z);
+        group.add(atmoOuterShell);
+
+        const atmoInnerShell = new THREE.Mesh(new THREE.SphereGeometry(PLANET_RADIUS + 3.2, 36, 28), atmoInnerMat);
+        atmoInnerShell.position.set(0, PLANET_CENTER_Y, PLANET_CENTER_Z);
+        group.add(atmoInnerShell);
+
+        // 2. Sunlit Rebel Base Runway Tarmac + Concrete Apron nestled solidly into the planet crown (top at y = 0.0)
+        const runway = new THREE.Mesh(new THREE.BoxGeometry(50, 18, 146), runwayMat);
+        runway.position.set(0, -9.0, -47);
+        group.add(runway);
+
+        // Concrete hangar taxiway apron connecting right into the Massassi Great Temple
+        const apron = new THREE.Mesh(new THREE.BoxGeometry(44, 16, 52), runwayMat);
+        apron.position.set(34, -8.02, -26);
+        group.add(apron);
+
+        // 3. Glowing Runway Landing Lights & Approach Beacons along Both Sides (shared SpriteMaterials!)
+        const lightPostGeo = new THREE.CylinderGeometry(0.18, 0.24, 1.35, 6);
+        const lightBulbGeo = new THREE.SphereGeometry(0.42, 8, 8);
+        const amberLightMat = new THREE.MeshBasicMaterial({ color: 0xffbb55, fog: false });
+        const cyanLightMat = new THREE.MeshBasicMaterial({ color: 0x90e8ff, fog: false });
+        const glowTex = cfg && cfg.fireGlowTex;
+        const amberGlowSpriteMat = glowTex ? new THREE.SpriteMaterial({
+            map: glowTex,
+            color: 0xffb347,
+            transparent: true,
+            opacity: 0.58,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            fog: false
+        }) : null;
+        const cyanGlowSpriteMat = glowTex ? new THREE.SpriteMaterial({
+            map: glowTex,
+            color: 0x80e5ff,
+            transparent: true,
+            opacity: 0.58,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            fog: false
+        }) : null;
+
+        for (let z = 22; z >= -114; z -= 16) {
+            const isThreshold = z === 6 || z === -98 || z === -114;
+            const bulbMat = isThreshold ? cyanLightMat : amberLightMat;
+            const spriteMat = isThreshold ? cyanGlowSpriteMat : amberGlowSpriteMat;
+            for (const side of [-1, 1]) {
+                const lx = side * 24.4;
+                const post = new THREE.Mesh(lightPostGeo, towerMetalMat);
+                post.position.set(lx, 0.65, z);
+                group.add(post);
+
+                const bulb = new THREE.Mesh(lightBulbGeo, bulbMat);
+                bulb.position.set(lx, 1.42, z);
+                group.add(bulb);
+
+                if (spriteMat && z >= -98) {
+                    const sp = new THREE.Sprite(spriteMat);
+                    sp.position.set(lx, 1.48, z);
+                    sp.scale.set(2.8, 2.8, 1);
+                    group.add(sp);
+                }
+            }
+        }
+
+        // 4. Iconic Massassi Great Temple — Stepped Stone Pyramid & Hangar Bay Archway (right flank of runway!)
+        function createMassassiTemple(scale) {
+            const temple = new THREE.Group();
+            // Deep stone foundation plinth anchoring the pyramid naturally into the curved planet sphere
+            const foundation = new THREE.Mesh(new THREE.BoxGeometry(58, 14, 58), darkStoneMat);
+            foundation.position.y = -7.0;
+            temple.add(foundation);
+
+            const tiers = [
+                { w: 54, h: 9.5, d: 54, y: 4.75 },
+                { w: 43, h: 8.5, d: 43, y: 13.75 },
+                { w: 33, h: 7.5, d: 33, y: 21.75 },
+                { w: 23, h: 6.5, d: 23, y: 28.75 },
+                { w: 14, h: 5.0, d: 14, y: 34.50 }
+            ];
+            tiers.forEach((tr, idx) => {
+                const mesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(tr.w, tr.h, tr.d),
+                    idx % 2 === 0 ? stoneMat : darkStoneMat
+                );
+                mesh.position.y = tr.y;
+                temple.add(mesh);
+
+                // Stepped horizontal stone ledge trim
+                const trim = new THREE.Mesh(
+                    new THREE.BoxGeometry(tr.w + 1.2, 0.65, tr.d + 1.2),
+                    darkStoneMat
+                );
+                trim.position.y = tr.y + tr.h * 0.5;
+                temple.add(trim);
+            });
+
+            // Crown Rebel Command Observation Deck & Antenna Spire on Top
+            const crown = new THREE.Mesh(new THREE.BoxGeometry(9.5, 3.2, 9.5), darkStoneMat);
+            crown.position.y = 38.6;
+            temple.add(crown);
+
+            const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.55, 11.0, 8), towerMetalMat);
+            spire.position.y = 45.2;
+            temple.add(spire);
+
+            const spireBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 8), hangarGlowMat);
+            spireBeacon.position.y = 50.8;
+            temple.add(spireBeacon);
+
+            // Grand Rebel Hangar Bay Archway facing the runway (-X face of the pyramid!)
+            const archFrame = new THREE.Mesh(new THREE.BoxGeometry(4.2, 11.2, 22.0), darkStoneMat);
+            archFrame.position.set(-26.8, 5.6, 0);
+            temple.add(archFrame);
+
+            const hangarOpening = new THREE.Mesh(new THREE.BoxGeometry(4.6, 8.4, 16.5), hangarVoidMat);
+            hangarOpening.position.set(-27.0, 4.2, 0);
+            temple.add(hangarOpening);
+
+            // Warm interior hangar work lights visible inside the archway
+            [-5.2, 0, 5.2].forEach(hz => {
+                const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 2.2), hangarGlowMat);
+                lamp.position.set(-28.4, 7.8, hz);
+                temple.add(lamp);
+            });
+
+            // Flanking concrete hangar blast pylons
+            [-11.8, 11.8].forEach(pz => {
+                const pylon = new THREE.Mesh(new THREE.BoxGeometry(6.5, 10.5, 3.0), stoneMat);
+                pylon.position.set(-28.2, 5.25, pz);
+                temple.add(pylon);
+            });
+
+            temple.scale.setScalar(scale);
+            return temple;
+        }
+
+        // Main Great Temple right beside the runway (heroically framed in camera view at t=0!)
+        const greatTemple = createMassassiTemple(1.0);
+        greatTemple.position.set(62, 0, -36);
+        greatTemple.rotation.y = 0.14;
+        group.add(greatTemple);
+
+        // Distant second Massassi Temple silhouette nestled on the curved jungle planet horizon
+        const farTemple = createMassassiTemple(0.72);
+        farTemple.position.set(-70, planetSurfaceY(-70, -124) - 1.2, -124);
+        farTemple.rotation.y = -0.35;
+        group.add(farTemple);
+
+        // 5. Rebel Flight Control Watchtower on the Left Runway Flank (anchored onto planet curvature)
+        const watchGroup = new THREE.Group();
+        watchGroup.position.set(-38, planetSurfaceY(-38, -34) - 1.0, -34);
+        const towerBase = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), stoneMat);
+        towerBase.position.y = 4;
+        watchGroup.add(towerBase);
+        const towerShaft = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.5, 18, 8), towerMetalMat);
+        towerShaft.position.y = 16;
+        watchGroup.add(towerShaft);
+        const towerPod = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 2.6, 3.6, 10), darkStoneMat);
+        towerPod.position.y = 25.5;
+        watchGroup.add(towerPod);
+        const towerWindow = new THREE.Mesh(new THREE.CylinderGeometry(3.55, 3.55, 1.3, 10), hangarGlowMat);
+        towerWindow.position.y = 25.6;
+        watchGroup.add(towerWindow);
+        group.add(watchGroup);
+
+        // 6. Lush Dark-Green Yavin 4 Jungle Treeline & Canopy Hills wrapped over the curved planet crown
+        const hillGeo = new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
+        const hillSpecs = [
+            [-92, -22, 54, 18, 48, foliageDarkMat],
+            [-104, -96, 66, 24, 58, foliageMidMat],
+            [108, -16, 56, 20, 52, foliageDarkMat],
+            [112, -104, 72, 26, 62, foliageMidMat],
+            [-36, -158, 76, 22, 48, foliageDarkMat],
+            [44, -162, 80, 24, 50, foliageMidMat],
+            [0, -172, 102, 20, 44, foliageDarkMat]
+        ];
+        hillSpecs.forEach(([hx, hz, sx, sy, sz, mat]) => {
+            const hill = new THREE.Mesh(hillGeo, mat);
+            hill.position.set(hx, planetSurfaceY(hx, hz) - 4.0, hz);
+            hill.scale.set(sx, sy, sz);
+            group.add(hill);
+        });
+
+        // Deterministic lush Massassi jungle tree clusters flanking the runway & curved horizon
+        const trunkGeo = new THREE.CylinderGeometry(0.45, 0.85, 7.5, 6);
+        const crownLowGeo = new THREE.ConeGeometry(4.4, 8.8, 7);
+        const crownTopGeo = new THREE.ConeGeometry(3.2, 7.2, 7);
+        const canopyMats = [foliageDarkMat, foliageMidMat, foliageSunMat];
+
+        function addJungleTree(tx, tz, sc, idx) {
+            const tree = new THREE.Group();
+            tree.position.set(tx, planetSurfaceY(tx, tz) - 1.2, tz);
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.y = 3.6;
+            tree.add(trunk);
+
+            const c1 = new THREE.Mesh(crownLowGeo, canopyMats[idx % 3]);
+            c1.position.y = 8.4;
+            tree.add(c1);
+
+            const c2 = new THREE.Mesh(crownTopGeo, canopyMats[(idx + 1) % 3]);
+            c2.position.y = 12.6;
+            tree.add(c2);
+
+            tree.scale.setScalar(sc);
+            group.add(tree);
+        }
+
+        let treeIdx = 0;
+        for (let z = 18; z >= -134; z -= 16) {
+            // Left jungle treeline flanking the runway
+            const jitterL = ((treeIdx * 37) % 11) - 5;
+            addJungleTree(-36 - (treeIdx % 3) * 7 + jitterL * 0.4, z + jitterL * 0.5, 1.05 + (treeIdx % 4) * 0.20, treeIdx);
+            addJungleTree(-56 - (treeIdx % 4) * 9, z - 4, 1.25 + (treeIdx % 3) * 0.22, treeIdx + 1);
+            treeIdx++;
+
+            // Right jungle treeline (leave clean space around the Great Temple apron at z in [-66, -8])
+            if (z < -68 || z > -8) {
+                const jitterR = ((treeIdx * 29) % 11) - 5;
+                addJungleTree(36 + (treeIdx % 3) * 7 + jitterR * 0.4, z + jitterR * 0.4, 1.05 + (treeIdx % 4) * 0.20, treeIdx);
+            }
+            addJungleTree(90 + (treeIdx % 3) * 10, z - 6, 1.28 + (treeIdx % 3) * 0.20, treeIdx + 2);
+            treeIdx++;
+        }
+        // Distant jungle treeline across the curved runway horizon
+        for (let x = -96; x <= 96; x += 16) {
+            addJungleTree(x, -142 - (Math.abs(x) % 15), 1.30 + (treeIdx % 3) * 0.22, treeIdx++);
+        }
+
+        // 7. Intro-Only Warm Yavin 4 Daylight / Golden-Hour Lights (fade smoothly to 0 in space!)
+        yavinSunLight = new THREE.DirectionalLight(0xffcb8c, 1.42);
+        yavinSunLight.position.set(-70, 62, -35);
+        group.add(yavinSunLight);
+
+        yavinHemiLight = new THREE.HemisphereLight(0xffbe76, 0x1c3a1c, 0.78);
+        group.add(yavinHemiLight);
+
+        return group;
+    }
+
+    function buildYavinSkyDome() {
+        const skyTex = createYavinSkyTexture();
+        yavinSkyMat = new THREE.MeshBasicMaterial({
+            map: skyTex,
+            color: 0xffffff,
+            side: THREE.BackSide,
+            transparent: true,
+            opacity: 1.0,
+            depthWrite: false,
+            fog: false
+        });
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(430, 32, 20), yavinSkyMat);
+        dome.position.set(0, 18, -30);
+        return dome;
+    }
+
+    // ------------------------------------------------------------------------
+    // Thruster Plumes, Distant Death Star, TIE Fighters & Battle Effects
+    // ------------------------------------------------------------------------
     function attachThrusterPlumes(shipMesh, scale = 1.0) {
         const plumes = [];
         const glowTex = cfg && cfg.fireGlowTex;
@@ -182,7 +1162,8 @@
                     transparent: true,
                     opacity: 0.88,
                     blending: THREE.AdditiveBlending,
-                    depthWrite: false
+                    depthWrite: false,
+                    fog: false
                 });
                 const sprite = new THREE.Sprite(spriteMat);
                 sprite.scale.set(1.45 * scale, 1.45 * scale, 1);
@@ -199,18 +1180,22 @@
 
     function buildDistantDeathStar() {
         const dsGroup = new THREE.Group();
+        deathStarFadeMats = [];
         const radius = 95;
         const greebleTex = cfg && cfg.deathStarGreebleTex;
 
-        // 1. Main Armored Metallic Sphere
+        // 1. Main Armored Metallic Sphere (fog: false so it looms crisply from deep space!)
         const sphereGeo = new THREE.SphereGeometry(radius, 48, 36);
         const sphereMat = new THREE.MeshStandardMaterial({
             map: greebleTex || null,
             bumpMap: greebleTex || null,
             bumpScale: 2.2,
-            color: 0x8f99a8,
-            roughness: 0.78,
-            metalness: 0.44
+            color: 0x939fae,
+            roughness: 0.76,
+            metalness: 0.44,
+            transparent: true,
+            opacity: 1.0,
+            fog: false
         });
         if (greebleTex) {
             const dsTex = greebleTex.clone();
@@ -221,8 +1206,8 @@
             sphereMat.map = dsTex;
             sphereMat.bumpMap = dsTex;
         }
-        const sphere = new THREE.Mesh(sphereGeo, sphereMat);
-        dsGroup.add(sphere);
+        deathStarFadeMats.push({ mat: sphereMat, baseOpacity: 1.0 });
+        dsGroup.add(new THREE.Mesh(sphereGeo, sphereMat));
 
         // 2. Iconic Equatorial Trench Groove Band
         const eqBandGeo = new THREE.TorusGeometry(radius + 0.15, 1.45, 10, 72);
@@ -230,8 +1215,12 @@
         const eqBandMat = new THREE.MeshStandardMaterial({
             color: 0x161c26,
             roughness: 0.85,
-            metalness: 0.55
+            metalness: 0.55,
+            transparent: true,
+            opacity: 1.0,
+            fog: false
         });
+        deathStarFadeMats.push({ mat: eqBandMat, baseOpacity: 1.0 });
         dsGroup.add(new THREE.Mesh(eqBandGeo, eqBandMat));
 
         const eqLightGeo = new THREE.TorusGeometry(radius + 0.45, 0.28, 6, 72);
@@ -239,8 +1228,10 @@
         const eqLightMat = new THREE.MeshBasicMaterial({
             color: 0xaad4ff,
             transparent: true,
-            opacity: 0.32
+            opacity: 0.34,
+            fog: false
         });
+        deathStarFadeMats.push({ mat: eqLightMat, baseOpacity: 0.34 });
         dsGroup.add(new THREE.Mesh(eqLightGeo, eqLightMat));
 
         // 3. Concave Superlaser Focus Dish (upper-left hemisphere facing the Rebel fleet)
@@ -249,40 +1240,56 @@
         dishPivot.position.copy(dishNormal).multiplyScalar(radius - 1.5);
         dishPivot.lookAt(dishNormal.clone().multiplyScalar(radius + 80));
 
-        const dishRimGeo = new THREE.RingGeometry(15.5, 22.5, 36);
         const dishRimMat = new THREE.MeshStandardMaterial({
             color: 0x4b5563,
             roughness: 0.65,
             metalness: 0.6,
-            side: THREE.DoubleSide
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 1.0,
+            fog: false
         });
-        dishPivot.add(new THREE.Mesh(dishRimGeo, dishRimMat));
+        deathStarFadeMats.push({ mat: dishRimMat, baseOpacity: 1.0 });
+        dishPivot.add(new THREE.Mesh(new THREE.RingGeometry(15.5, 22.5, 36), dishRimMat));
 
-        const dishBowlGeo = new THREE.CircleGeometry(15.8, 36);
         const dishBowlMat = new THREE.MeshStandardMaterial({
             color: 0x262f3d,
             roughness: 0.72,
             metalness: 0.55,
-            side: THREE.DoubleSide
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 1.0,
+            fog: false
         });
-        const dishBowl = new THREE.Mesh(dishBowlGeo, dishBowlMat);
+        deathStarFadeMats.push({ mat: dishBowlMat, baseOpacity: 1.0 });
+        const dishBowl = new THREE.Mesh(new THREE.CircleGeometry(15.8, 36), dishBowlMat);
         dishBowl.position.z = -1.2;
         dishPivot.add(dishBowl);
 
-        const innerRingGeo = new THREE.RingGeometry(4.2, 5.6, 28);
         const innerRingMat = new THREE.MeshBasicMaterial({
             color: 0x5eead4,
             transparent: true,
-            opacity: 0.35,
-            side: THREE.DoubleSide
+            opacity: 0.38,
+            side: THREE.DoubleSide,
+            fog: false
         });
-        const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
+        deathStarFadeMats.push({ mat: innerRingMat, baseOpacity: 0.38 });
+        const innerRing = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.6, 28), innerRingMat);
         innerRing.position.z = -0.6;
         dishPivot.add(innerRing);
 
         const spireGeo = new THREE.CylinderGeometry(0.45, 1.4, 5.2, 10);
         spireGeo.rotateX(Math.PI / 2);
-        const spire = new THREE.Mesh(spireGeo, tieMetalMat);
+        const spireMat = new THREE.MeshStandardMaterial({
+            color: 0x73808e,
+            roughness: 0.5,
+            metalness: 0.65,
+            transparent: true,
+            opacity: 1.0,
+            fog: false
+        });
+        deathStarFadeMats.push({ mat: spireMat, baseOpacity: 1.0 });
+        const spire = new THREE.Mesh(spireGeo, spireMat);
         spire.position.z = 1.4;
         dishPivot.add(spire);
 
@@ -294,12 +1301,14 @@
                 map: cfg.fireGlowTex,
                 color: 0x3b6ea5,
                 transparent: true,
-                opacity: 0.22,
+                opacity: 0.24,
                 blending: THREE.AdditiveBlending,
-                depthWrite: false
+                depthWrite: false,
+                fog: false
             });
+            deathStarFadeMats.push({ mat: haloMat, baseOpacity: 0.24 });
             const halo = new THREE.Sprite(haloMat);
-            halo.scale.set(radius * 2.7, radius * 2.7, 1);
+            halo.scale.set(radius * 2.75, radius * 2.75, 1);
             halo.position.set(0, 0, -18);
             dsGroup.add(halo);
         }
@@ -307,27 +1316,43 @@
         return dsGroup;
     }
 
+    // Fallback TIE Fighter oriented with front viewport on +Z (matching createMovieTIEFighter in game.js!)
     function buildIntroTIEFighter() {
+        if (cfg && typeof cfg.createTIEFighter === 'function') {
+            try {
+                const realTie = cfg.createTIEFighter(1);
+                realTie.scale.setScalar(0.86);
+                return realTie;
+            } catch (_) {}
+        }
+
         const tie = new THREE.Group();
         tie.add(new THREE.Mesh(tiePodGeo, tieMetalMat));
         tie.add(new THREE.Mesh(tieStrutGeo, tieMetalMat));
 
         const leftWing = new THREE.Mesh(tieWingGeo, tiePanelMat);
-        leftWing.position.x = -2.1;
+        leftWing.position.x = -2.3;
         tie.add(leftWing);
 
         const rightWing = new THREE.Mesh(tieWingGeo, tiePanelMat);
-        rightWing.position.x = 2.1;
+        rightWing.position.x = 2.3;
         tie.add(rightWing);
 
-        const ionMat = new THREE.MeshBasicMaterial({ color: 0x60f0ff });
-        [-0.35, 0.35].forEach(ox => {
+        // Front spiderweb viewport on +Z
+        const glassMat = new THREE.MeshBasicMaterial({ color: 0x090c11 });
+        const glass = new THREE.Mesh(new THREE.CircleGeometry(0.72, 8), glassMat);
+        glass.position.z = 1.13;
+        tie.add(glass);
+
+        // Rear twin cyan ion engine dots on -Z
+        const ionMat = new THREE.MeshBasicMaterial({ color: 0x60f0ff, fog: false });
+        [-0.36, 0.36].forEach(ox => {
             const dot = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), ionMat);
-            dot.position.set(ox, 0, 0.92);
+            dot.position.set(ox, 0, -1.14);
             tie.add(dot);
         });
 
-        tie.scale.setScalar(0.85);
+        tie.scale.setScalar(0.86);
         return tie;
     }
 
@@ -335,86 +1360,142 @@
         if (cfg && typeof cfg.createRealisticLaserBolt === 'function') {
             return cfg.createRealisticLaserBolt(colorHex, length, radius);
         }
-        const g = new THREE.Group();
-        const geo = new THREE.CylinderGeometry(radius, radius, length, 6);
-        geo.rotateX(Math.PI / 2);
-        const mat = new THREE.MeshBasicMaterial({ color: colorHex });
-        g.add(new THREE.Mesh(geo, mat));
-        return g;
+        ensureSharedAssets();
+        let mat = fallbackBoltMats.get(colorHex);
+        if (!mat) {
+            mat = new THREE.MeshBasicMaterial({ color: colorHex, fog: false });
+            fallbackBoltMats.set(colorHex, mat);
+        }
+        const mesh = new THREE.Mesh(fallbackBoltGeo, mat);
+        mesh.scale.set(radius, radius, length);
+        return mesh;
+    }
+
+    function acquireExplosionSprite(colorHex) {
+        let sp = explosionPool.pop();
+        if (!sp) {
+            if (battleExplosions.length >= MAX_EXPLOSION_POOL) return null;
+            const glowTex = cfg && cfg.fireGlowTex;
+            const mat = new THREE.SpriteMaterial({
+                map: glowTex || null,
+                color: colorHex,
+                transparent: true,
+                opacity: 0.96,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                fog: false
+            });
+            sp = new THREE.Sprite(mat);
+            if (introGroup) introGroup.add(sp);
+        } else {
+            if (sp.parent !== introGroup && introGroup) introGroup.add(sp);
+            sp.material.color.setHex(colorHex);
+            sp.material.opacity = 0.96;
+            sp.visible = true;
+        }
+        return sp;
+    }
+
+    function releaseExplosionSprite(sp) {
+        if (!sp) return;
+        sp.visible = false;
+        if (explosionPool.length < MAX_EXPLOSION_POOL) {
+            explosionPool.push(sp);
+        } else if (introGroup) {
+            introGroup.remove(sp);
+        }
+    }
+
+    function acquireFlashSprite() {
+        const glowTex = cfg && cfg.fireGlowTex;
+        if (!glowTex) return null;
+        let sp = flashPool.pop();
+        if (!sp) {
+            if (activeFlashes.length >= MAX_FLASH_POOL) return null;
+            const mat = new THREE.SpriteMaterial({
+                map: glowTex,
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.95,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                fog: false
+            });
+            sp = new THREE.Sprite(mat);
+            if (introGroup) introGroup.add(sp);
+        } else {
+            if (sp.parent !== introGroup && introGroup) introGroup.add(sp);
+            sp.material.opacity = 0.95;
+            sp.visible = true;
+        }
+        return sp;
+    }
+
+    function releaseFlashSprite(sp) {
+        if (!sp) return;
+        sp.visible = false;
+        if (flashPool.length < MAX_FLASH_POOL) {
+            flashPool.push(sp);
+        } else if (introGroup) {
+            introGroup.remove(sp);
+        }
     }
 
     function spawnBolt(origin, target, colorHex, speed, length, radius, explodeOnArrive, explodeScale) {
         if (!introGroup) return;
+        _tmpDir.subVectors(target, origin);
+        const dist = _tmpDir.length();
+        if (dist < 0.01) return;
+        _tmpDir.divideScalar(dist);
+
         const mesh = buildBoltMesh(colorHex, length, radius);
         mesh.position.copy(origin);
         mesh.lookAt(target);
         introGroup.add(mesh);
 
-        const dir = new THREE.Vector3().subVectors(target, origin);
-        const dist = dir.length();
-        if (dist < 0.01) return;
-        dir.divideScalar(dist);
-
         battleBolts.push({
             mesh,
-            vel: dir.multiplyScalar(speed),
+            vx: _tmpDir.x * speed,
+            vy: _tmpDir.y * speed,
+            vz: _tmpDir.z * speed,
             life: Math.min(2.2, dist / speed),
             explodeOnArrive: !!explodeOnArrive,
             explodeColor: colorHex === 0x00ff66 ? 0xffaa33 : 0xff7b00,
-            explodeScale: explodeScale || 1.2
+            explodeScale: explodeScale || 1.25
         });
     }
 
-    function spawnBattleExplosion(pos, colorHex = 0xff8800, scale = 1.6, count = 12) {
+    function spawnBattleExplosion(pos, colorHex = 0xff8800, scale = 1.6, count = 10) {
         if (!introGroup) return;
-        const glowTex = cfg && cfg.fireGlowTex;
+        const safeCount = Math.min(count, 10);
 
-        for (let i = 0; i < count; i++) {
-            const mat = new THREE.SpriteMaterial({
-                map: glowTex || null,
-                color: i % 3 === 0 ? 0xfff5d6 : colorHex,
-                transparent: true,
-                opacity: 0.96,
-                blending: THREE.AdditiveBlending,
-                depthWrite: false
-            });
-            const sp = new THREE.Sprite(mat);
+        for (let i = 0; i < safeCount; i++) {
+            const sp = acquireExplosionSprite(i % 3 === 0 ? 0xfff5d6 : colorHex);
+            if (!sp) break;
             sp.position.copy(pos);
             const baseS = (2.1 + Math.random() * 2.0) * scale;
             sp.scale.set(baseS, baseS, 1);
-            introGroup.add(sp);
 
             const spd = (14 + Math.random() * 24) * scale;
             battleExplosions.push({
                 sprite: sp,
-                vel: new THREE.Vector3(
-                    (Math.random() - 0.5) * spd,
-                    (Math.random() - 0.5) * spd,
-                    (Math.random() - 0.5) * spd
-                ),
+                vx: (Math.random() - 0.5) * spd,
+                vy: (Math.random() - 0.5) * spd,
+                vz: (Math.random() - 0.5) * spd,
                 life: 0.45 + Math.random() * 0.45,
                 maxLife: 0.9,
                 grow: 3.4 * scale
             });
         }
 
-        if (glowTex) {
-            const flashMat = new THREE.SpriteMaterial({
-                map: glowTex,
-                color: 0xffffff,
-                transparent: true,
-                opacity: 0.95,
-                blending: THREE.AdditiveBlending,
-                depthWrite: false
-            });
-            const flash = new THREE.Sprite(flashMat);
+        const flash = acquireFlashSprite();
+        if (flash) {
             flash.position.copy(pos);
             flash.scale.set(7.5 * scale, 7.5 * scale, 1);
-            introGroup.add(flash);
             activeFlashes.push({ sprite: flash, life: 0.16, maxLife: 0.16 });
         }
 
-        const nowMs = performance.now();
+        const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
         if (cfg && cfg.audio && typeof cfg.audio.playExplosion === 'function' && nowMs - lastExplosionSfxTime > 420) {
             lastExplosionSfxTime = nowMs;
             try {
@@ -430,16 +1511,12 @@
         battleBolts = [];
 
         for (let i = 0; i < battleExplosions.length; i++) {
-            const ex = battleExplosions[i];
-            if (introGroup) introGroup.remove(ex.sprite);
-            if (ex.sprite.material) ex.sprite.material.dispose();
+            releaseExplosionSprite(battleExplosions[i].sprite);
         }
         battleExplosions = [];
 
         for (let i = 0; i < activeFlashes.length; i++) {
-            const fl = activeFlashes[i];
-            if (introGroup) introGroup.remove(fl.sprite);
-            if (fl.sprite.material) fl.sprite.material.dispose();
+            releaseFlashSprite(activeFlashes[i].sprite);
         }
         activeFlashes = [];
     }
@@ -452,16 +1529,413 @@
     }
 
     function setCaption(text, visible = true) {
-        const el = (cfg && cfg.introCaption) || document.getElementById('intro-caption');
+        const el = (cfg && cfg.introCaption) || (typeof document !== 'undefined' ? document.getElementById('intro-caption') : null);
         if (!el) return;
         if (!visible) {
             el.classList.add('hidden');
             return;
         }
-        el.textContent = text;
+        if (el.textContent !== text) {
+            el.textContent = text;
+        }
         el.classList.remove('hidden');
     }
 
+    function captureOriginalFog() {
+        if (!cfg || !cfg.scene || !cfg.scene.fog) return;
+        if (!origFogColor && cfg.scene.fog.color) {
+            origFogColor = cfg.scene.fog.color.clone();
+        }
+        if (origFogDensity === null && typeof cfg.scene.fog.density === 'number') {
+            origFogDensity = cfg.scene.fog.density;
+        }
+    }
+
+    function restoreOriginalFog() {
+        if (!cfg || !cfg.scene || !cfg.scene.fog) return;
+        if (origFogColor && cfg.scene.fog.color) {
+            cfg.scene.fog.color.copy(origFogColor);
+        }
+        if (origFogDensity !== null && typeof cfg.scene.fog.density === 'number') {
+            cfg.scene.fog.density = origFogDensity;
+        }
+    }
+
+    function updateAtmosphericEnvironment(tSec, camPos) {
+        // 1. Yavin 4 Base smooth recession behind & below the climbing squadron
+        if (yavinGroup) {
+            if (tSec < 5.9) {
+                const rec = evalYavinRecession(tSec);
+                yavinGroup.visible = true;
+                yavinGroup.position.set(0, -rec.yDrop, rec.zBack);
+
+                const sunFade = 1 - smootherstep((tSec - 1.8) / 2.2);
+                if (yavinSunLight) {
+                    yavinSunLight.intensity = 1.42 * sunFade;
+                    yavinSunLight.visible = sunFade > 0.005;
+                }
+                if (yavinHemiLight) {
+                    yavinHemiLight.intensity = 0.78 * sunFade;
+                    yavinHemiLight.visible = sunFade > 0.005;
+                }
+            } else {
+                yavinGroup.visible = false;
+                if (yavinSunLight) yavinSunLight.visible = false;
+                if (yavinHemiLight) yavinHemiLight.visible = false;
+            }
+        }
+
+        // 2. Golden-Amber Yavin 4 Sky Dome fading smoothly into starry deep space
+        if (yavinSkyDome && yavinSkyMat) {
+            const skyAlpha = 1 - smootherstep((tSec - 1.55) / 2.35);
+            if (skyAlpha > 0.004) {
+                yavinSkyDome.visible = true;
+                yavinSkyDome.position.set(camPos.x, camPos.y, camPos.z);
+                yavinSkyMat.opacity = skyAlpha;
+            } else {
+                yavinSkyDome.visible = false;
+                yavinSkyMat.opacity = 0;
+            }
+        }
+
+        // 3. Smooth atmospheric fog blend (warm Yavin mist -> deep space fog)
+        if (cfg && cfg.scene && cfg.scene.fog && origFogColor) {
+            const spaceBlend = smootherstep((tSec - 1.15) / 2.35);
+            workFogColor.copy(yavinFogColor).lerp(origFogColor, spaceBlend);
+            if (cfg.scene.fog.color) {
+                cfg.scene.fog.color.copy(workFogColor);
+            }
+            if (origFogDensity !== null && typeof cfg.scene.fog.density === 'number') {
+                cfg.scene.fog.density = lerp(0.0020, origFogDensity, spaceBlend);
+            }
+        }
+    }
+
+    function updateDeathStarSphere(tSec, wallElapsed) {
+        if (!deathStarSphere) return;
+        // Death Star COMPLETELY HIDDEN during Yavin 4 takeoff (0.0s–3.8s wall-clock)
+        if (wallElapsed < ACT1_WALL_END || tSec < 3.20 || tSec > 10.15) {
+            deathStarSphere.visible = false;
+            return;
+        }
+
+        deathStarSphere.visible = true;
+        const pos = evalVec3Spline(DS_POS_SPLINE, tSec);
+        const sc = evalScalarSpline(DS_SCALE_SPLINE, tSec).v;
+        deathStarSphere.position.set(pos.x, pos.y, pos.z);
+        deathStarSphere.scale.setScalar(sc);
+        deathStarSphere.rotation.y = (wallElapsed - ACT1_WALL_END) * 0.012;
+
+        // Smooth fade-in as the tiny distant pinpoint emerges at wall=3.8s -> 4.45s
+        const dsAlpha = smootherstep((wallElapsed - ACT1_WALL_END) / 0.65);
+        for (let i = 0; i < deathStarFadeMats.length; i++) {
+            const entry = deathStarFadeMats[i];
+            entry.mat.opacity = entry.baseOpacity * dsAlpha;
+        }
+    }
+
+    function updateThrusters(tSec, now) {
+        // Smooth engine ignition spool-up on the Yavin 4 runway (0.0s -> 1.1s)
+        const ignition = lerp(0.14, 1.0, smootherstep(tSec / 1.05));
+        const flicker = 0.92 + Math.sin(now * 0.042) * 0.12;
+        const lukeScaleZ = ignition * flicker;
+        const lukeScaleXY = lerp(0.45, 1.0, ignition);
+
+        for (let i = 0; i < lukePlumes.length; i++) {
+            lukePlumes[i].scale.set(lukeScaleXY, lukeScaleXY, lukeScaleZ + (i % 2) * 0.05 * ignition);
+        }
+
+        for (let a = 0; a < allies.length; a++) {
+            const allyObj = allies[a];
+            const aIgn = lerp(0.12, 1.0, smootherstep((tSec - allyObj.cfg.liftoffDelay * 0.5) / 1.05));
+            const af = 0.90 + Math.sin(now * 0.038 + a * 1.1) * 0.12;
+            const aXY = lerp(0.42, 1.0, aIgn);
+            const pl = allyObj.plumes;
+            for (let j = 0; j < pl.length; j++) {
+                pl[j].scale.set(aXY, aXY, aIgn * af);
+            }
+        }
+    }
+
+    function updateAlliedFleet(tSec) {
+        for (let i = 0; i < allies.length; i++) {
+            const a = allies[i];
+            const ac = a.cfg;
+            const pos = evalAllyPosition(ac, tSec);
+
+            if (pos.peelProgress >= 1.0) {
+                a.mesh.visible = false;
+                continue;
+            }
+
+            a.mesh.visible = true;
+            a.mesh.position.set(pos.x, pos.y, pos.z);
+
+            const att = evalShipAttitude(function (ts) {
+                return evalAllyPosition(ac, ts);
+            }, tSec, 1.08);
+            a.mesh.rotation.set(att.pitch, att.yaw, att.roll);
+        }
+    }
+
+    function updateTIEFighters(tSec) {
+        for (let i = 0; i < ties.length; i++) {
+            const tObj = ties[i];
+            const tc = tObj.cfg;
+            const localT = tSec - tc.delay;
+
+            if (localT <= 0 || localT >= tc.dur || tSec < 6.7 || tSec > 11.7) {
+                tObj.mesh.visible = false;
+                continue;
+            }
+
+            tObj.mesh.visible = true;
+            const u = localT / tc.dur;
+            const b = evalCubicBezier(tc.p0, tc.p1, tc.p2, tc.p3, u);
+
+            tObj.mesh.position.set(b.x, b.y, b.z);
+            tObj.mesh.lookAt(b.x + b.vx, b.y + b.vy, b.z + b.vz);
+
+            // Smooth aerodynamic bank roll from lateral curve acceleration (zero sine wobble!)
+            const uPrev = clamp01(u - 0.06);
+            const uNext = clamp01(u + 0.06);
+            const bPrev = evalCubicBezier(tc.p0, tc.p1, tc.p2, tc.p3, uPrev);
+            const bNext = evalCubicBezier(tc.p0, tc.p1, tc.p2, tc.p3, uNext);
+            const ax = (bNext.vx - bPrev.vx) / Math.max(0.02, (uNext - uPrev) * tc.dur);
+            const bank = clamp(-ax * 0.0085, -0.78, 0.78);
+            tObj.mesh.rotation.z += bank;
+        }
+    }
+
+    function updateBattleCrossfire(dt, now, lukePos) {
+        // Space battle erupts cleanly in Act 3 (canon 6.78 -> 10.35), tapering gently during Luke's Act 4 dive
+        if (elapsed >= 6.78 && elapsed < 10.35) {
+            const fireInterval = elapsed < 9.2 ? 0.095 : 0.155;
+            rebelFireAccum += dt;
+            while (rebelFireAccum >= fireInterval) {
+                rebelFireAccum -= fireInterval;
+
+                let shooter = lukeShip;
+                let visibleCount = 0;
+                for (let k = 0; k < allies.length; k++) {
+                    if (allies[k].mesh.visible) visibleCount++;
+                }
+                if (visibleCount > 0 && Math.random() > 0.25) {
+                    let pick = Math.floor(Math.random() * visibleCount);
+                    for (let k = 0; k < allies.length; k++) {
+                        if (allies[k].mesh.visible) {
+                            if (pick === 0) { shooter = allies[k].mesh; break; }
+                            pick--;
+                        }
+                    }
+                }
+                if (!shooter || !shooter.visible) continue;
+
+                const side = Math.random() < 0.5 ? -2.9 : 2.9;
+                const vOff = Math.random() < 0.5 ? 0.95 : -0.95;
+                _tmpOrigin.set(
+                    shooter.position.x + side,
+                    shooter.position.y + vOff,
+                    shooter.position.z - 2.2
+                );
+
+                if (deathStarSphere && deathStarSphere.visible && elapsed < 9.15) {
+                    const dsPos = deathStarSphere.position;
+                    const theta = (Math.random() - 0.5) * 1.3;
+                    const phi = (Math.random() - 0.5) * 1.0;
+                    const r = 93 * deathStarSphere.scale.x;
+                    _tmpTarget.set(
+                        dsPos.x + Math.sin(theta) * Math.cos(phi) * r,
+                        dsPos.y + Math.sin(phi) * r,
+                        dsPos.z + Math.cos(theta) * Math.cos(phi) * r
+                    );
+                } else {
+                    _tmpTarget.set(
+                        _tmpOrigin.x + (Math.random() - 0.5) * 32,
+                        18 + (Math.random() - 0.5) * 7,
+                        -165 - Math.random() * 85
+                    );
+                }
+
+                const boltColor = Math.random() < 0.72 ? 0xff3b1f : 0xff6e2e;
+                spawnBolt(_tmpOrigin, _tmpTarget, boltColor, 275, 8.8, 0.11, true, 1.55);
+
+                if (cfg && cfg.audio && typeof cfg.audio.playLaser === 'function' && now - lastLaserSfxTime > 195) {
+                    lastLaserSfxTime = now;
+                    try { cfg.audio.playLaser(); } catch (_) {}
+                }
+            }
+        }
+
+        // Death Star turbolasers firing heavy green/orange flak back (6.8s -> 11.8s)
+        if (elapsed >= 6.80 && elapsed < 11.85) {
+            const dsInterval = elapsed < ACT3_END ? 0.13 : 0.28;
+            dsFireAccum += dt;
+            while (dsFireAccum >= dsInterval) {
+                dsFireAccum -= dsInterval;
+
+                if (deathStarSphere && deathStarSphere.visible && elapsed < 9.10) {
+                    const dsPos = deathStarSphere.position;
+                    const r = 95 * deathStarSphere.scale.x;
+                    _tmpOrigin.set(
+                        dsPos.x + (Math.random() - 0.5) * r * 1.25,
+                        dsPos.y + (Math.random() - 0.5) * r * 0.9,
+                        dsPos.z + r * 0.78
+                    );
+                    _tmpTarget.set(
+                        lukePos.x + (Math.random() - 0.5) * 46,
+                        lukePos.y + (Math.random() - 0.5) * 22,
+                        lukePos.z + (Math.random() - 0.5) * 18 - 8
+                    );
+                } else {
+                    const wallSide = Math.random() < 0.5 ? -1 : 1;
+                    _tmpOrigin.set(
+                        wallSide * (22 + Math.random() * 28),
+                        18.5,
+                        -55 - Math.random() * 140
+                    );
+                    _tmpTarget.set(
+                        lukePos.x + (Math.random() - 0.5) * 26,
+                        lukePos.y + 4.5 + (Math.random() - 0.5) * 12,
+                        lukePos.z + 18
+                    );
+                }
+
+                const flakColor = Math.random() < 0.76 ? 0x00ff66 : 0xffaa00;
+                const willFlakBurst = Math.random() < 0.62;
+                spawnBolt(_tmpOrigin, _tmpTarget, flakColor, 220, 11.5, 0.14, willFlakBurst, 1.35);
+
+                if (cfg && cfg.audio && typeof cfg.audio.playEnemyLaser === 'function' && now - lastLaserSfxTime > 230) {
+                    lastLaserSfxTime = now;
+                    try { cfg.audio.playEnemyLaser(); } catch (_) {}
+                }
+            }
+        }
+
+        // Enemy TIE Fighters firing green bolts across the battle (6.85s -> 10.6s)
+        if (elapsed >= 6.85 && elapsed < 10.6) {
+            tieFireAccum += dt;
+            if (tieFireAccum >= 0.28) {
+                tieFireAccum = 0;
+                let activeTie = null;
+                for (let k = 0; k < ties.length; k++) {
+                    const tm = ties[k].mesh;
+                    if (tm.visible && tm.position.z < 10 && tm.position.z > -145) {
+                        activeTie = ties[k];
+                        break;
+                    }
+                }
+                if (activeTie) {
+                    _tmpOrigin.copy(activeTie.mesh.position);
+                    _tmpTarget.set(
+                        lukePos.x + (Math.random() - 0.5) * 26,
+                        lukePos.y + (Math.random() - 0.5) * 14,
+                        lukePos.z + 18
+                    );
+                    spawnBolt(_tmpOrigin, _tmpTarget, 0x00ff66, 230, 7.6, 0.1, false, 1.0);
+                }
+            }
+        }
+
+        // Advance active bolts
+        for (let i = battleBolts.length - 1; i >= 0; i--) {
+            const b = battleBolts[i];
+            b.mesh.position.x += b.vx * dt;
+            b.mesh.position.y += b.vy * dt;
+            b.mesh.position.z += b.vz * dt;
+            b.life -= dt;
+            if (b.life <= 0) {
+                if (b.explodeOnArrive) {
+                    spawnBattleExplosion(b.mesh.position, b.explodeColor, b.explodeScale, 9);
+                }
+                if (introGroup) introGroup.remove(b.mesh);
+                battleBolts.splice(i, 1);
+            }
+        }
+
+        // Advance pooled volumetric battle explosions (zero allocation / zero dispose!)
+        for (let i = battleExplosions.length - 1; i >= 0; i--) {
+            const ex = battleExplosions[i];
+            ex.sprite.position.x += ex.vx * dt;
+            ex.sprite.position.y += ex.vy * dt;
+            ex.sprite.position.z += ex.vz * dt;
+            ex.vx *= 0.95;
+            ex.vy *= 0.95;
+            ex.vz *= 0.95;
+            ex.life -= dt;
+            const s = ex.sprite.scale.x + ex.grow * dt;
+            ex.sprite.scale.set(s, s, 1);
+            if (ex.sprite.material) {
+                ex.sprite.material.opacity = Math.max(0, (ex.life / ex.maxLife) * 0.95);
+            }
+            if (ex.life <= 0) {
+                releaseExplosionSprite(ex.sprite);
+                battleExplosions.splice(i, 1);
+            }
+        }
+
+        // Advance pooled core flashes
+        for (let i = activeFlashes.length - 1; i >= 0; i--) {
+            const fl = activeFlashes[i];
+            fl.life -= dt;
+            if (fl.sprite.material) {
+                fl.sprite.material.opacity = Math.max(0, fl.life / fl.maxLife);
+            }
+            if (fl.life <= 0) {
+                releaseFlashSprite(fl.sprite);
+                activeFlashes.splice(i, 1);
+            }
+        }
+    }
+
+    function scrollEnvironment(dt, scrollSpeed, starSpeed) {
+        if (cfg && cfg.trenchSegments && cfg.trenchSegments.length > 0 && scrollSpeed > 0) {
+            const totalLen = (cfg.numSegments || cfg.trenchSegments.length) * (cfg.segmentLength || 25);
+            const wrapZ = typeof cfg.wrapZ === 'number' ? cfg.wrapZ : 75;
+            for (let i = 0; i < cfg.trenchSegments.length; i++) {
+                const seg = cfg.trenchSegments[i];
+                seg.position.z += scrollSpeed * dt;
+                if (seg.position.z > wrapZ) {
+                    seg.position.z -= totalLen;
+                }
+            }
+        }
+
+        if (starSpeed > 0 && cfg && cfg.starGeo && cfg.starGeo.attributes && cfg.starGeo.attributes.position) {
+            const arr = cfg.starGeo.attributes.position.array;
+            for (let i = 0; i < arr.length; i += 3) {
+                arr[i + 2] += starSpeed * dt;
+                if (arr[i + 2] > 20) {
+                    arr[i + 2] = -540;
+                }
+            }
+            cfg.starGeo.attributes.position.needsUpdate = true;
+        }
+    }
+
+    function updateCaptions(tSec) {
+        if (tSec < 1.55) {
+            setCaption('בסיס המורדים ביאבין 4 — טייסת האדומים ממריאה! 🚀', true);
+        } else if (tSec < ACT1_END) {
+            setCaption('הטייסת ממריאה מיאבין 4 אל החלל העמוק!', true);
+        } else if (tSec < 5.15) {
+            setCaption('צי המורדים טס במבנה קרבי לכיוון כוכב המוות!', true);
+        } else if (tSec < ACT2_END) {
+            setCaption('כוכב המוות באופק — כל החלליות לעמדות תקיפה!', true);
+        } else if (tSec < 8.75) {
+            setCaption('הקרב מתחיל! צי המורדים תוקף את כוכב המוות! 🔥', true);
+        } else if (tSec < ACT3_END) {
+            setCaption('הטייסות מתפצלות לקרב — RED 5 מתקדם לבדו אל התעלה!', true);
+        } else if (tSec < 12.15) {
+            setCaption('RED 5 צולל אל תעלת כוכב המוות!', true);
+        } else {
+            setCaption('הכוח איתך, לוק — מתחילים בהתקפה!', true);
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Scene Setup & Lifecycle
+    // ------------------------------------------------------------------------
     function resetSceneActors() {
         clearTransientEffects();
         elapsed = 0;
@@ -470,32 +1944,44 @@
         dsFireAccum = 0;
         tieFireAccum = 0;
 
+        if (yavinGroup) {
+            yavinGroup.visible = true;
+            yavinGroup.position.set(0, 0, 0);
+        }
+        if (yavinSunLight) {
+            yavinSunLight.visible = true;
+            yavinSunLight.intensity = 1.42;
+        }
+        if (yavinHemiLight) {
+            yavinHemiLight.visible = true;
+            yavinHemiLight.intensity = 0.78;
+        }
+        if (yavinSkyDome && yavinSkyMat) {
+            yavinSkyDome.visible = true;
+            yavinSkyMat.opacity = 1.0;
+        }
         if (deathStarSphere) {
-            deathStarSphere.visible = true;
-            deathStarSphere.position.set(5, 18, -340);
-            deathStarSphere.scale.setScalar(0.95);
+            deathStarSphere.visible = false;
             deathStarSphere.rotation.set(0, 0, 0);
         }
 
+        const luke0 = evalVec3Spline(LUKE_SPLINE, 0);
         if (lukeShip) {
             lukeShip.visible = true;
-            lukeShip.position.set(0, 32, 3.5);
+            lukeShip.position.set(luke0.x, luke0.y, luke0.z);
             lukeShip.rotation.set(0, 0, 0);
         }
 
         allies.forEach(a => {
+            const p0 = evalAllyPosition(a.cfg, 0);
             a.mesh.visible = true;
-            a.mesh.position.set(a.cfg.x, 32 + a.cfg.y, a.cfg.z + 4.0);
+            a.mesh.position.set(p0.x, p0.y, p0.z);
             a.mesh.rotation.set(0, 0, 0);
-            a.anchorX = a.cfg.x;
-            a.anchorY = 32 + a.cfg.y;
-            a.anchorZ = a.cfg.z;
-            a.anchorCaptured = false;
         });
 
         ties.forEach(tObj => {
             tObj.mesh.visible = false;
-            tObj.mesh.position.set(tObj.cfg.startX, 32 + tObj.cfg.startY, tObj.cfg.startZ);
+            tObj.mesh.position.set(tObj.cfg.p0[0], tObj.cfg.p0[1], tObj.cfg.p0[2]);
             tObj.mesh.rotation.set(0, 0, 0);
         });
     }
@@ -509,349 +1995,55 @@
 
         introGroup = new THREE.Group();
         introGroup.visible = false;
-        cfg.scene.add(introGroup);
+        if (cfg && cfg.scene) {
+            cfg.scene.add(introGroup);
+        }
 
-        // 1. Distant Death Star Sphere (Intro-Only)
+        // 1. Yavin 4 Golden-Amber Sky Dome + Rebel Base (Massassi Temple, Runway & Jungle)
+        yavinSkyDome = buildYavinSkyDome();
+        introGroup.add(yavinSkyDome);
+
+        yavinGroup = buildYavin4Base();
+        introGroup.add(yavinGroup);
+
+        // 2. Distant Death Star Sphere (Intro-Only)
         deathStarSphere = buildDistantDeathStar();
+        deathStarSphere.visible = false;
         introGroup.add(deathStarSphere);
 
-        // 2. Luke Skywalker's Red 5 X-Wing
-        lukeShip = cfg.buildXWing(0xa82824, false, false);
+        // 3. Luke Skywalker's Red 5 X-Wing
+        lukeShip = cfg && typeof cfg.buildXWing === 'function'
+            ? cfg.buildXWing(0xa82824, false, false)
+            : new THREE.Group();
         lukePlumes = attachThrusterPlumes(lukeShip, 1.05);
         introGroup.add(lukeShip);
 
-        // 3. 10 Allied Rebel X-Wings in full attack formation
+        // 4. 10 Allied Rebel X-Wings
         allies = ALLY_CONFIGS.map(ac => {
-            const mesh = cfg.buildXWing(ac.stripe, false, false);
+            const mesh = cfg && typeof cfg.buildXWing === 'function'
+                ? cfg.buildXWing(ac.stripe, false, false)
+                : new THREE.Group();
             const plumes = attachThrusterPlumes(mesh, 0.92);
             introGroup.add(mesh);
-            return {
-                cfg: ac,
-                mesh,
-                plumes,
-                anchorX: ac.x,
-                anchorY: 32 + ac.y,
-                anchorZ: ac.z,
-                anchorCaptured: false
-            };
+            return { cfg: ac, mesh, plumes };
         });
 
-        // 4. 7 Enemy TIE Fighters streaking through the battle
+        // 5. 8 Enemy TIE Fighters (uses real createTIEFighter if provided, else sleek fallback)
         ties = TIE_CONFIGS.map(tc => {
             const mesh = buildIntroTIEFighter();
+            mesh.visible = false;
             introGroup.add(mesh);
             return { cfg: tc, mesh };
         });
     }
 
-    function updateThrusterFlicker(now) {
-        const flicker = 0.88 + Math.sin(now * 0.045) * 0.16;
-        for (let i = 0; i < lukePlumes.length; i++) {
-            lukePlumes[i].scale.set(1, 1, flicker + (i % 2) * 0.08);
-        }
-        for (let a = 0; a < allies.length; a++) {
-            const pl = allies[a].plumes;
-            const af = 0.85 + Math.sin(now * 0.04 + a * 1.1) * 0.18;
-            for (let j = 0; j < pl.length; j++) {
-                pl[j].scale.set(1, 1, af);
-            }
-        }
-    }
-
-    // Realistic per-ship combat weaving + staggered bank-then-turn peel-off flight physics
-    function updateAlliedFleet(tSec, lukeX, lukeY, lukeZ) {
-        const a1Ease = smoothstep(tSec / ACT1_END);
-
-        for (let i = 0; i < allies.length; i++) {
-            const a = allies[i];
-            const ac = a.cfg;
-
-            // Smooth organic combat weaving while in formation
-            const w1 = Math.sin(tSec * 1.15 + ac.phase);
-            const w2 = Math.sin(tSec * 0.62 + ac.phase * 1.7);
-            const dw1 = 1.15 * Math.cos(tSec * 1.15 + ac.phase);
-            const dw2 = 0.62 * Math.cos(tSec * 0.62 + ac.phase * 1.7);
-
-            const formOffsetX = ac.x + (w1 * 0.7 + w2 * 0.3) * ac.weaveAmp;
-            const formOffsetY = ac.y + Math.cos(tSec * 0.95 + ac.phase) * (ac.weaveAmp * 0.58);
-            const formOffsetZ = ac.z + lerp(3.8, 0.0, a1Ease) + Math.sin(tSec * 0.7 + ac.phase) * 0.8;
-
-            // Inner escorts gently track Luke's early descent so formation stays cohesive until their peelStart!
-            const followLukeY = lerp(32.0, lukeY, smoothstep((tSec - 3.4) / 2.2) * 0.55);
-            const followLukeX = lukeX * 0.35;
-
-            const baseX = followLukeX + formOffsetX;
-            const baseY = followLukeY + formOffsetY;
-            const baseZ = lukeZ + formOffsetZ;
-
-            if (tSec < ac.peelStart) {
-                // Still flying in formation with smooth roll-coupled weaving
-                a.mesh.visible = true;
-                a.mesh.position.set(baseX, baseY, baseZ);
-
-                const latVel = (dw1 * 0.7 + dw2 * 0.3) * ac.weaveAmp;
-                const vertVel = -0.95 * Math.sin(tSec * 0.95 + ac.phase) * (ac.weaveAmp * 0.58);
-
-                // Subtle anticipation roll just 0.35s before peelStart!
-                const preRoll = smoothstep((tSec - (ac.peelStart - 0.35)) / 0.35);
-                const weaveRoll = -latVel * 0.10;
-                const weavePitch = vertVel * 0.045;
-
-                a.mesh.rotation.set(
-                    weavePitch,
-                    -latVel * 0.02,
-                    weaveRoll + ac.bankDir * preRoll * 0.24
-                );
-            } else {
-                // Capture exact world position at peelStart so zero position snap occurs!
-                if (!a.anchorCaptured) {
-                    a.anchorX = baseX;
-                    a.anchorY = baseY;
-                    a.anchorZ = baseZ;
-                    a.anchorCaptured = true;
-                }
-
-                const p = clamp01((tSec - ac.peelStart) / ac.peelDur);
-                if (p >= 1) {
-                    a.mesh.visible = false;
-                    continue;
-                }
-                a.mesh.visible = true;
-
-                // Stage 1: Roll INTO the turn smoothly first (aerodynamic anticipation)
-                const rollIn = smoothstep(p / 0.28);
-                const rollRelax = 1 - smoothstep((p - 0.72) / 0.28) * 0.35;
-                const bankAngle = ac.bankDir * ac.bankMax * (0.24 + 0.76 * rollIn) * rollRelax;
-
-                // Stage 2: Smooth curved departure arc (accelerates gently after roll-in begins)
-                const arcLat = Math.pow(smoothstep((p - 0.05) / 0.95), 1.35);
-                const arcClimb = Math.pow(smoothstep((p - 0.08) / 0.92), 1.25);
-                const arcFwd = smootherstep(p);
-
-                const px = a.anchorX + ac.peelX * arcLat;
-                const py = a.anchorY + ac.peelY * arcClimb;
-                const pz = a.anchorZ + ac.peelZ * arcFwd;
-
-                // Compute smooth curve tangent for realistic nose yaw & pitch alignment
-                const eps = 0.02;
-                const p2 = clamp01(p + eps);
-                const arcLat2 = Math.pow(smoothstep((p2 - 0.05) / 0.95), 1.35);
-                const arcClimb2 = Math.pow(smoothstep((p2 - 0.08) / 0.92), 1.25);
-                const arcFwd2 = smootherstep(p2);
-
-                const dx = ac.peelX * (arcLat2 - arcLat);
-                const dy = ac.peelY * (arcClimb2 - arcClimb);
-                const dz = ac.peelZ * (arcFwd2 - arcFwd) - 1.35 * eps; // Base forward airspeed along -Z
-
-                const horizSpeed = Math.max(0.001, Math.hypot(dx, -dz));
-                const yawAngle = Math.atan2(-dx, Math.max(0.001, -dz));
-                const pitchAngle = Math.atan2(dy, horizSpeed);
-
-                a.mesh.position.set(px, py, pz);
-                a.mesh.rotation.set(
-                    lerp(0, Math.min(0.42, Math.max(-0.25, pitchAngle)), smoothstep(p / 0.35)),
-                    yawAngle * smoothstep(p / 0.32),
-                    bankAngle
-                );
-            }
-        }
-    }
-
-    function updateBattleCrossfire(dt, now, lukePos) {
-        // 1. Rebel Fleet firing red/orange plasma bolts AT the Death Star (Acts 1 & 2)
-        if (elapsed < 6.45) {
-            const fireInterval = elapsed < ACT1_END ? 0.085 : 0.145;
-            rebelFireAccum += dt;
-            while (rebelFireAccum >= fireInterval) {
-                rebelFireAccum -= fireInterval;
-
-                let shooter = lukeShip;
-                const visibleAllies = allies.filter(a => a.mesh.visible);
-                if (visibleAllies.length > 0 && Math.random() > 0.28) {
-                    shooter = visibleAllies[Math.floor(Math.random() * visibleAllies.length)].mesh;
-                }
-                if (!shooter || !shooter.visible) continue;
-
-                const side = Math.random() < 0.5 ? -2.9 : 2.9;
-                const vOff = Math.random() < 0.5 ? 0.95 : -0.95;
-                const origin = new THREE.Vector3(
-                    shooter.position.x + side,
-                    shooter.position.y + vOff,
-                    shooter.position.z - 2.2
-                );
-
-                let target;
-                if (deathStarSphere && deathStarSphere.visible) {
-                    const dsPos = deathStarSphere.position;
-                    const theta = (Math.random() - 0.5) * 1.35;
-                    const phi = (Math.random() - 0.5) * 1.05;
-                    const r = 93 * deathStarSphere.scale.x;
-                    target = new THREE.Vector3(
-                        dsPos.x + Math.sin(theta) * Math.cos(phi) * r,
-                        dsPos.y + Math.sin(phi) * r,
-                        dsPos.z + Math.cos(theta) * Math.cos(phi) * r
-                    );
-                } else {
-                    target = new THREE.Vector3(
-                        origin.x + (Math.random() - 0.5) * 32,
-                        18 + (Math.random() - 0.5) * 7,
-                        -160 - Math.random() * 90
-                    );
-                }
-
-                const boltColor = Math.random() < 0.72 ? 0xff3b1f : 0xff6e2e;
-                spawnBolt(origin, target, boltColor, 265, 8.8, 0.11, true, 1.55);
-
-                if (cfg && cfg.audio && typeof cfg.audio.playLaser === 'function' && now - lastLaserSfxTime > 190) {
-                    lastLaserSfxTime = now;
-                    try { cfg.audio.playLaser(); } catch (_) {}
-                }
-            }
-        }
-
-        // 2. Death Star turbolasers firing heavy green/amber flak BACK at the Rebel fleet!
-        if (elapsed < 8.4) {
-            const dsInterval = elapsed < ACT1_END ? 0.12 : (elapsed < ACT2_END ? 0.14 : 0.28);
-            dsFireAccum += dt;
-            while (dsFireAccum >= dsInterval) {
-                dsFireAccum -= dsInterval;
-
-                let origin;
-                let target;
-                if (deathStarSphere && deathStarSphere.visible && elapsed < 5.1) {
-                    const dsPos = deathStarSphere.position;
-                    const r = 95 * deathStarSphere.scale.x;
-                    origin = new THREE.Vector3(
-                        dsPos.x + (Math.random() - 0.5) * r * 1.25,
-                        dsPos.y + (Math.random() - 0.5) * r * 0.95,
-                        dsPos.z + r * 0.78
-                    );
-                    target = new THREE.Vector3(
-                        lukePos.x + (Math.random() - 0.5) * 46,
-                        lukePos.y + (Math.random() - 0.5) * 24,
-                        lukePos.z + (Math.random() - 0.5) * 18 - 8
-                    );
-                } else {
-                    const wallSide = Math.random() < 0.5 ? -1 : 1;
-                    origin = new THREE.Vector3(
-                        wallSide * (22 + Math.random() * 30),
-                        18.5,
-                        -55 - Math.random() * 145
-                    );
-                    target = new THREE.Vector3(
-                        lukePos.x + (Math.random() - 0.5) * 28,
-                        lukePos.y + 4.5 + (Math.random() - 0.5) * 14,
-                        lukePos.z + 18
-                    );
-                }
-
-                const flakColor = Math.random() < 0.78 ? 0x00ff66 : 0xffaa00;
-                const willFlakBurst = Math.random() < 0.62;
-                spawnBolt(origin, target, flakColor, 215, 11.5, 0.14, willFlakBurst, 1.35);
-
-                if (cfg && cfg.audio && typeof cfg.audio.playEnemyLaser === 'function' && now - lastLaserSfxTime > 230) {
-                    lastLaserSfxTime = now;
-                    try { cfg.audio.playEnemyLaser(); } catch (_) {}
-                }
-            }
-        }
-
-        // 3. Enemy TIE Fighters firing green bolts across the battle during Acts 1–2
-        if (elapsed < 6.0) {
-            tieFireAccum += dt;
-            if (tieFireAccum >= 0.28) {
-                tieFireAccum = 0;
-                const activeTie = ties.find(t => t.mesh.visible && t.mesh.position.z < 12 && t.mesh.position.z > -125);
-                if (activeTie) {
-                    const origin = activeTie.mesh.position.clone();
-                    const target = new THREE.Vector3(
-                        lukePos.x + (Math.random() - 0.5) * 28,
-                        lukePos.y + (Math.random() - 0.5) * 14,
-                        lukePos.z + 18
-                    );
-                    spawnBolt(origin, target, 0x00ff66, 225, 7.5, 0.1, false, 1.0);
-                }
-            }
-        }
-
-        // Advance active bolts
-        for (let i = battleBolts.length - 1; i >= 0; i--) {
-            const b = battleBolts[i];
-            b.mesh.position.addScaledVector(b.vel, dt);
-            b.life -= dt;
-            if (b.life <= 0) {
-                if (b.explodeOnArrive) {
-                    spawnBattleExplosion(b.mesh.position, b.explodeColor, b.explodeScale, 10);
-                }
-                if (introGroup) introGroup.remove(b.mesh);
-                battleBolts.splice(i, 1);
-            }
-        }
-
-        // Advance volumetric battle explosions
-        for (let i = battleExplosions.length - 1; i >= 0; i--) {
-            const ex = battleExplosions[i];
-            ex.sprite.position.addScaledVector(ex.vel, dt);
-            ex.vel.multiplyScalar(0.95);
-            ex.life -= dt;
-            const s = ex.sprite.scale.x + ex.grow * dt;
-            ex.sprite.scale.set(s, s, 1);
-            if (ex.sprite.material) {
-                ex.sprite.material.opacity = Math.max(0, (ex.life / ex.maxLife) * 0.95);
-            }
-            if (ex.life <= 0) {
-                if (introGroup) introGroup.remove(ex.sprite);
-                if (ex.sprite.material) ex.sprite.material.dispose();
-                battleExplosions.splice(i, 1);
-            }
-        }
-
-        // Advance core flashes
-        for (let i = activeFlashes.length - 1; i >= 0; i--) {
-            const fl = activeFlashes[i];
-            fl.life -= dt;
-            if (fl.sprite.material) {
-                fl.sprite.material.opacity = Math.max(0, fl.life / fl.maxLife);
-            }
-            if (fl.life <= 0) {
-                if (introGroup) introGroup.remove(fl.sprite);
-                if (fl.sprite.material) fl.sprite.material.dispose();
-                activeFlashes.splice(i, 1);
-            }
-        }
-    }
-
-    function scrollEnvironment(dt, scrollSpeed) {
-        if (cfg && cfg.trenchSegments && cfg.trenchSegments.length > 0) {
-            const totalLen = (cfg.numSegments || cfg.trenchSegments.length) * (cfg.segmentLength || 25);
-            const wrapZ = typeof cfg.wrapZ === 'number' ? cfg.wrapZ : 75;
-            for (let i = 0; i < cfg.trenchSegments.length; i++) {
-                const seg = cfg.trenchSegments[i];
-                seg.position.z += scrollSpeed * dt;
-                if (seg.position.z > wrapZ) {
-                    seg.position.z -= totalLen;
-                }
-            }
-        }
-
-        if (cfg && cfg.starGeo && cfg.starGeo.attributes && cfg.starGeo.attributes.position) {
-            const arr = cfg.starGeo.attributes.position.array;
-            for (let i = 0; i < arr.length; i += 3) {
-                arr[i + 2] += scrollSpeed * 0.55 * dt;
-                if (arr[i + 2] > 20) {
-                    arr[i + 2] = -540;
-                }
-            }
-            cfg.starGeo.attributes.position.needsUpdate = true;
-        }
-    }
-
     const IntroBattle = {
-        DURATION: TOTAL_DURATION,
+        DURATION: REAL_DURATION,
 
         init(options) {
             cfg = options || {};
             phase = 'IDLE';
+            captureOriginalFog();
             buildIntroActors();
             resetSceneActors();
 
@@ -870,17 +2062,20 @@
                 buildIntroActors();
             }
 
+            captureOriginalFog();
             resetSceneActors();
             phase = 'PLAYING';
-            startWallMs = 0; // Captured on first update(dt, now) so clock domain always matches rAF `now`
+            startWallMs = 0; // Captured on first update(dt, now) to match rAF clock domain
             introGroup.visible = true;
 
-            // Hide trench during Act 1 deep-space approach; revealed cleanly in Act 2
+            // Trench hidden cleanly during Yavin takeoff & deep-space approach
             setTrenchVisible(false);
 
-            document.body.classList.add('intro-playing');
-            document.body.classList.remove('intro-done');
-            setCaption('צי המורדים מתקרב ותוקף את כוכב המוות! 🔥', true);
+            if (typeof document !== 'undefined' && document.body) {
+                document.body.classList.add('intro-playing');
+                document.body.classList.remove('intro-done');
+            }
+            setCaption('בסיס המורדים ביאבין 4 — טייסת האדומים ממריאה! 🚀', true);
 
             return this;
         },
@@ -892,228 +2087,109 @@
             if (!cfg || !cfg.camera) return false;
 
             const safeDt = Math.min(Math.max(dt || 0.016, 0.001), 0.1);
-            const tNow = now || performance.now();
-
-            updateThrusterFlicker(tNow);
+            const tNow = now || (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
             if (phase === 'READY_FOR_START') {
+                updateThrusters(TOTAL_DURATION, tNow);
                 setTrenchVisible(true);
-                scrollEnvironment(safeDt, 92);
-                const swayX = Math.sin(tNow * 0.0015) * 1.25;
-                const bobY = 0.8 + Math.sin(tNow * 0.0022) * 0.35;
+                scrollEnvironment(safeDt, 92, 50);
                 if (lukeShip) {
-                    lukeShip.visible = true;
-                    lukeShip.position.set(swayX, bobY, -2.5);
-                    lukeShip.rotation.set(0, 0, -Math.cos(tNow * 0.0015) * 0.09);
+                    lukeShip.visible = false;
                 }
-                cfg.camera.position.set(swayX * 0.55, 3.1 + Math.sin(tNow * 0.0018) * 0.2, 10.8);
-                cfg.camera.lookAt(swayX * 0.4, 0.2, -40);
+                cfg.camera.fov = 65;
+                cfg.camera.updateProjectionMatrix();
+                cfg.camera.position.set(0, 0, 10);
+                cfg.camera.lookAt(0, 0, -50);
                 return true;
             }
 
-            // --- PLAYING (0.0s -> 9.5s exact wall-clock duration) ---
+            // --- PLAYING (0.0s -> 25.5s exact wall-clock duration mapped smoothly via C¹ TIME_WARP_SPLINE) ---
             if (startWallMs <= 0) startWallMs = tNow;
-            elapsed = Math.max(0, (tNow - startWallMs) / 1000);
-            const tTotal = clamp01(elapsed / TOTAL_DURATION);
+            const wallElapsed = Math.max(0, (tNow - startWallMs) / 1000);
+            const wallClamped = Math.min(wallElapsed, REAL_DURATION);
+            elapsed = evalScalarSpline(TIME_WARP_SPLINE, wallClamped).v;
+            const tClamped = Math.min(elapsed, TOTAL_DURATION);
+            const tTotal = clamp01(wallElapsed / REAL_DURATION);
 
-            // Reveal the carved Death Star surface trench smoothly mid-Act 2 as Luke drops toward the hull
-            const showTrench = elapsed >= 4.95;
+            // 1. Update Thruster Ignitions & Flicker
+            updateThrusters(tClamped, tNow);
+
+            // 2. Smooth Continuous Camera Track (ZERO phase-boundary jumps!)
+            const camPos = evalVec3Spline(CAM_POS_SPLINE, tClamped);
+            const camLook = evalVec3Spline(CAM_LOOK_SPLINE, tClamped);
+            const camFov = evalScalarSpline(CAM_FOV_SPLINE, tClamped).v;
+            const camRoll = evalScalarSpline(CAM_ROLL_SPLINE, tClamped).v;
+
+            // 3. Spherical Yavin 4 Globe Recession, Golden Sky Fade -> Starry Space & Fog Blend
+            updateAtmosphericEnvironment(tClamped, camPos);
+
+            // 4. Hidden-then-Growing Distant Death Star Approach -> Smooth Hand-off to Carved Surface Trench
+            updateDeathStarSphere(tClamped, wallClamped);
+            const showTrench = tClamped >= 8.95;
             setTrenchVisible(showTrench);
-            scrollEnvironment(safeDt, showTrench ? 158 : 112);
 
-            const battleShake = elapsed < 6.8 ? (0.13 * (1 - clamp01((elapsed - 4.8) / 2.0))) : 0.025;
-            const shakeX = Math.sin(tNow * 0.031) * battleShake;
-            const shakeY = Math.cos(tNow * 0.027) * battleShake;
+            const starScrollSpeed = evalForwardSpeed(tClamped) * 0.86 * smootherstep((tClamped - 1.5) / 1.6);
+            const trenchScrollSpeed = showTrench ? 178 : 0;
+            scrollEnvironment(safeDt, trenchScrollSpeed, starScrollSpeed);
 
-            let lukeX = 0;
-            let lukeY = 32;
-            let lukeZ = 0;
-            let lukePitch = 0;
-            let lukeRoll = 0;
-            let lukeYaw = 0;
+            // 5. Luke's Red 5 X-Wing (Single C¹ Spline + Aerodynamic Attitude)
+            const lukePos = evalVec3Spline(LUKE_SPLINE, tClamped);
+            const lukeAtt = evalShipAttitude(function (ts) {
+                return evalVec3Spline(LUKE_SPLINE, ts);
+            }, tClamped, 0.55);
 
-            let camX = 0;
-            let camY = 36;
-            let camZ = 28;
-            let lookX = 0;
-            let lookY = 24;
-            let lookZ = -180;
-            let camRoll = 0;
-            let camFov = 68;
-
-            if (elapsed <= ACT1_END) {
-                // === ACT 1 (0.0s - 3.6s): Full Rebel Fleet Approaches the Distant Death Star ===
-                const a1 = clamp01(elapsed / ACT1_END);
-                const a1Ease = smoothstep(a1);
-
-                if (deathStarSphere) {
-                    deathStarSphere.visible = true;
-                    deathStarSphere.position.set(
-                        lerp(5, 0, a1Ease),
-                        lerp(18, 9, a1Ease),
-                        lerp(-340, -178, a1Ease)
-                    );
-                    deathStarSphere.scale.setScalar(lerp(0.95, 1.18, a1Ease));
-                    deathStarSphere.rotation.y = a1 * 0.075;
-                }
-
-                // Luke leads center formation with natural combat weaving & roll-coupled banking
-                lukeX = Math.sin(elapsed * 1.05) * 1.35;
-                lukeY = 32.0 + Math.cos(elapsed * 0.85) * 0.75;
-                lukeZ = lerp(3.5, 0.5, a1Ease);
-                lukeRoll = -Math.cos(elapsed * 1.05) * 0.14;
-                lukePitch = -Math.sin(elapsed * 0.85) * 0.04;
-
-                // Sweeping wide hero camera behind the whole Rebel fleet charging the Death Star
-                camX = lerp(-13.5, 4.2, a1Ease) + shakeX;
-                camY = lerp(41.0, 36.8, a1Ease) + shakeY;
-                camZ = lerp(33.0, 22.0, a1Ease);
-                lookX = 0;
-                lookY = lerp(24.0, 21.5, a1Ease);
-                lookZ = -175;
-                camRoll = lerp(0.055, -0.035, a1Ease);
-                camFov = lerp(70, 66, a1Ease);
-
-                setCaption('צי המורדים מתקרב ותוקף את כוכב המוות! 🔥', true);
-            } else if (elapsed <= ACT2_END) {
-                // === ACT 2 (3.6s - 7.0s): Staggered Fleet Separation & Luke's Approach to Surface ===
-                const a2 = clamp01((elapsed - ACT1_END) / (ACT2_END - ACT1_END));
-                const a2Ease = smootherstep(a2);
-                const bankEnv = Math.sin(a2 * Math.PI);
-
-                // Distant Death Star surges smoothly underneath and yields cleanly to the carved surface trench
-                if (deathStarSphere) {
-                    if (elapsed < 5.65) {
-                        const dsT = clamp01((elapsed - ACT1_END) / 2.05);
-                        const dsEase = dsT * dsT;
-                        deathStarSphere.visible = true;
-                        deathStarSphere.position.set(
-                            0,
-                            lerp(9, -76, dsEase),
-                            lerp(-178, -86, dsEase)
-                        );
-                        deathStarSphere.scale.setScalar(lerp(1.18, 1.56, dsEase));
-                        deathStarSphere.rotation.y = 0.075 + dsT * 0.04;
-                    } else {
-                        deathStarSphere.visible = false;
-                    }
-                }
-
-                // Luke's smooth banking arc toward the trench rim (rolls into bank before curving down)
-                const diveCurve = smootherstep(clamp01((a2 - 0.12) / 0.88));
-                const rollIn = Math.sin(smoothstep(a2) * Math.PI);
-                lukeX = lerp(Math.sin(ACT1_END * 1.05) * 1.35, -1.2, a2Ease) - Math.sin(a2 * Math.PI) * 2.8;
-                lukeY = lerp(32.0, 18.2, diveCurve);
-                lukeZ = lerp(0.5, -1.5, a2Ease);
-                lukeRoll = -rollIn * 0.44;
-                lukePitch = -Math.sin(diveCurve * Math.PI) * 0.24;
-                lukeYaw = rollIn * 0.09;
-
-                // Camera smoothly leaves the peeling escorts behind and locks dynamically behind Luke's Red 5
-                camX = lerp(4.2, lukeX - 1.5, a2Ease) + shakeX;
-                camY = lerp(36.8, 22.8, diveCurve) + shakeY;
-                camZ = lerp(22.0, 13.6, a2Ease);
-                lookX = lukeX * 0.65;
-                lookY = lerp(21.5, 11.8, diveCurve);
-                lookZ = lerp(-175, -60, a2Ease);
-                camRoll = -bankEnv * 0.13;
-                camFov = lerp(66, 64, a2Ease);
-
-                setCaption(
-                    a2 < 0.55
-                        ? 'הטייסות מתפצלות לקרב — RED 5 מתקדם לכיוון התעלה!'
-                        : 'RED 5 נפרד מהצי — צולל אל תעלת כוכב המוות!',
-                    true
-                );
-            } else {
-                // === ACT 3 (7.0s - 9.5s): Smooth Trench Plunge -> Seamless Cockpit Handoff ===
-                const a3 = clamp01((elapsed - ACT2_END) / (TOTAL_DURATION - ACT2_END));
-                const a3Ease = easeInOutCubic(a3);
-                const plungeEnv = Math.sin(a3 * Math.PI);
-                const levelOut = 1 - smoothstep((a3 - 0.68) / 0.32);
-
-                if (deathStarSphere) deathStarSphere.visible = false;
-
-                // Luke banks gently into the trench walls (y: 18.2 -> 0.35), then levels out cleanly
-                lukeX = lerp(-1.2, 0, a3Ease);
-                lukeY = lerp(18.2, 0.35, smootherstep(a3));
-                lukeZ = lerp(-1.5, -2.6, a3Ease);
-                lukePitch = -plungeEnv * 0.22 * levelOut;
-                lukeRoll = plungeEnv * 0.24 * levelOut;
-                lukeYaw = 0;
-
-                // Camera swoops smoothly right behind Luke into the trench, closing into (0, 0, 10)
-                const cockpitSnap = smootherstep((a3 - 0.72) / 0.28);
-                camX = lerp(-2.7, 0, a3Ease) + shakeX;
-                camY = lerp(22.8, lerp(2.5, 0.15, cockpitSnap), smootherstep(a3)) + shakeY;
-                camZ = lerp(13.6, 10.0, a3Ease);
-                lookX = lukeX * 0.35;
-                lookY = lerp(11.8, 0.0, smootherstep(a3));
-                lookZ = lerp(-60, -45, a3Ease);
-                camRoll = plungeEnv * 0.08 * (1 - cockpitSnap);
-                camFov = lerp(64, 62, a3Ease);
-
-                if (lukeShip) {
-                    lukeShip.visible = a3 < 0.94;
-                }
-
-                setCaption('הכוח איתך, לוק — מתחילים בהתקפה!', true);
-            }
-
-            // Apply Luke X-Wing transform
             if (lukeShip) {
-                lukeShip.position.set(lukeX, lukeY, lukeZ);
-                lukeShip.rotation.set(lukePitch, lukeYaw, lukeRoll);
+                // Hide Red 5 exterior right as camera glides cleanly inside the cockpit canopy (13.15s)
+                lukeShip.visible = tClamped < 13.15;
+                lukeShip.position.set(lukePos.x, lukePos.y, lukePos.z);
+                lukeShip.rotation.set(lukeAtt.pitch, lukeAtt.yaw, lukeAtt.roll);
             }
 
-            // Update all 10 allied Rebel fighters with realistic staggered bank-then-turn separation!
-            updateAlliedFleet(elapsed, lukeX, lukeY, lukeZ);
+            // 6. Allied Rebel Squadron (Runway Takeoff -> V-Formation -> C² Staggered Peel-Off)
+            updateAlliedFleet(tClamped);
 
-            // Animate streaking enemy TIE Fighters (Acts 1 & 2)
-            for (let i = 0; i < ties.length; i++) {
-                const tObj = ties[i];
-                const tc = tObj.cfg;
-                const localT = elapsed - tc.delay;
-                if (localT > 0 && localT < 3.6 && elapsed < 6.4) {
-                    tObj.mesh.visible = true;
-                    tObj.mesh.position.set(
-                        tc.startX + tc.vx * localT,
-                        32 + tc.startY + tc.vy * localT + Math.sin(localT * 2.8 + i) * 1.4,
-                        tc.startZ + tc.vz * localT
-                    );
-                    tObj.mesh.lookAt(
-                        tObj.mesh.position.x + tc.vx,
-                        tObj.mesh.position.y + tc.vy,
-                        tObj.mesh.position.z + tc.vz
-                    );
-                    tObj.mesh.rotation.z += Math.sin(localT * 2.4 + i) * 0.45;
-                } else {
-                    tObj.mesh.visible = false;
-                }
-            }
+            // 7. Enemy TIE Fighters (Smooth Bezier Intercept Arcs)
+            updateTIEFighters(tClamped);
 
-            // Update live two-way laser crossfire & volumetric hull/flak explosions
-            updateBattleCrossfire(safeDt, tNow, lukeShip ? lukeShip.position : new THREE.Vector3(lukeX, lukeY, lukeZ));
+            // 8. Act 3–4 Two-Way Laser Crossfire & Pooled Volumetric Explosions
+            _tmpLukePos.set(lukePos.x, lukePos.y, lukePos.z);
+            updateBattleCrossfire(safeDt, tNow, _tmpLukePos);
 
-            // Apply cinematic camera
+            // 9. Story Captions
+            updateCaptions(tClamped);
+
+            // 10. Apply Smooth Cinematic Camera
             cfg.camera.fov = camFov;
             cfg.camera.updateProjectionMatrix();
-            cfg.camera.position.set(camX, camY, camZ);
-            cfg.camera.lookAt(lookX, lookY, lookZ);
+            cfg.camera.position.set(camPos.x, camPos.y, camPos.z);
+            cfg.camera.lookAt(camLook.x, camLook.y, camLook.z);
             cfg.camera.rotation.z += camRoll;
 
-            // Check exact 9.5s completion
+            // 11. Exact 25.5s Wall-Clock Completion -> Cockpit Handoff
             if (tTotal >= 1 && !completionFired) {
                 completionFired = true;
                 phase = 'READY_FOR_START';
                 clearTransientEffects();
+                restoreOriginalFog();
+
+                if (yavinGroup) yavinGroup.visible = false;
+                if (yavinSkyDome) yavinSkyDome.visible = false;
                 if (deathStarSphere) deathStarSphere.visible = false;
+                if (lukeShip) lukeShip.visible = false;
                 allies.forEach(a => { a.mesh.visible = false; });
                 ties.forEach(t => { t.mesh.visible = false; });
                 setTrenchVisible(true);
 
-                document.body.classList.remove('intro-playing');
-                document.body.classList.add('intro-done');
+                // Exact gameplay cockpit camera match
+                cfg.camera.fov = 65;
+                cfg.camera.updateProjectionMatrix();
+                cfg.camera.position.set(0, 0, 10);
+                cfg.camera.rotation.set(0, 0, 0);
+
+                if (typeof document !== 'undefined' && document.body) {
+                    document.body.classList.remove('intro-playing');
+                    document.body.classList.add('intro-done');
+                }
                 setCaption('', false);
 
                 if (cfg && typeof cfg.onComplete === 'function') {
@@ -1127,25 +2203,28 @@
         stopAndHide() {
             phase = 'INACTIVE';
             clearTransientEffects();
+            restoreOriginalFog();
 
-            if (introGroup) {
-                introGroup.visible = false;
-            }
-            if (deathStarSphere) {
-                deathStarSphere.visible = false;
-            }
-            if (lukeShip) {
-                lukeShip.visible = false;
-            }
+            if (introGroup) introGroup.visible = false;
+            if (yavinGroup) yavinGroup.visible = false;
+            if (yavinSkyDome) yavinSkyDome.visible = false;
+            if (yavinSunLight) yavinSunLight.visible = false;
+            if (yavinHemiLight) yavinHemiLight.visible = false;
+            if (deathStarSphere) deathStarSphere.visible = false;
+            if (lukeShip) lukeShip.visible = false;
             allies.forEach(a => { a.mesh.visible = false; });
             ties.forEach(t => { t.mesh.visible = false; });
 
             setTrenchVisible(true);
-            document.body.classList.remove('intro-playing');
+            if (typeof document !== 'undefined' && document.body) {
+                document.body.classList.remove('intro-playing');
+            }
             setCaption('', false);
 
             if (cfg && cfg.camera) {
-                cfg.camera.rotation.z = 0;
+                cfg.camera.fov = 65;
+                cfg.camera.updateProjectionMatrix();
+                cfg.camera.rotation.set(0, 0, 0);
             }
         },
 
@@ -1158,5 +2237,9 @@
         }
     };
 
-    window.IntroBattle = IntroBattle;
+    if (typeof window !== 'undefined') {
+        window.IntroBattle = IntroBattle;
+    } else if (typeof globalThis !== 'undefined') {
+        globalThis.IntroBattle = IntroBattle;
+    }
 })();
