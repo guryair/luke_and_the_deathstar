@@ -26,8 +26,9 @@
     'use strict';
 
     const TOTAL_DURATION = 13.5; // Canonical spline domain (all C¹/C² keyframes live on 0..13.5)
-    const REAL_DURATION = 25.5;  // Exact wall-clock duration: Act1 0-3.8s, Act2 3.8-18.8s (15s space flight), Act3 18.8-22.5s, Act4 22.5-25.5s
+    const REAL_DURATION = 25.5;  // Exact wall-clock duration: Act1 0-3.8s, Act2 3.8-18.8s (15s space flight), Act3 18.8-21.8s, Act4 21.8-25.5s
     const ACT1_WALL_END = 3.8;
+    const TRENCH_CUT_WALL = 21.8; // Crisp Star Wars cinematic cut: Death Star sphere OFF -> Surface Trench ON (strict mutual exclusion!)
     const ACT1_END = 3.2;
     const ACT2_END = 6.8;
     const ACT3_END = 10.5;
@@ -201,7 +202,7 @@
     // ------------------------------------------------------------------------
 
     // Luke's Red 5 X-Wing: Yavin 4 runway -> liftoff climb -> space cruise -> level Act 3 battle -> strictly downward nose-down trench dive -> (0,0,0)
-    // Strictly monotonically NON-INCREASING in y from t=5.10 onward (ZERO upward climb before diving!)
+    // Strictly monotonically NON-INCREASING in y from t=5.10 onward (ZERO upward climb before or across the 21.8s cut!)
     const LUKE_SPLINE = buildVec3Spline([
         { t:  0.00, x:  0.0,  y:  1.55, z:  6.0 },
         { t:  0.60, x:  0.0,  y:  1.55, z:  5.4 },
@@ -210,16 +211,16 @@
         { t:  3.35, x:  0.0,  y: 31.80, z:  0.0 },
         { t:  5.10, x:  0.9,  y: 34.00, z:  0.0 },
         { t:  6.80, x: -0.5,  y: 34.00, z:  0.0 },
-        { t:  8.60, x: -2.2,  y: 33.50, z: -0.5 },
-        { t: 10.00, x: -1.8,  y: 31.00, z: -1.0 },
-        { t: 10.50, x: -1.5,  y: 28.50, z: -1.2 },
-        { t: 11.45, x: -0.7,  y: 14.50, z: -1.0 },
-        { t: 12.40, x: -0.15, y:  2.60, z: -0.3 },
-        { t: 13.05, x:  0.0,  y:  0.25, z: -0.05 },
+        { t:  8.60, x: -2.0,  y: 33.80, z: -0.5 },
+        { t:  9.80, x: -1.6,  y: 32.80, z: -1.0 },
+        { t: 10.80, x: -1.0,  y: 22.00, z: -1.0 },
+        { t: 11.80, x: -0.4,  y:  8.50, z: -0.6 },
+        { t: 12.60, x: -0.1,  y:  1.60, z: -0.2 },
+        { t: 13.10, x:  0.0,  y:  0.20, z: -0.04 },
         { t: 13.50, x:  0.0,  y:  0.00, z:  0.0 }
     ], true);
 
-    // Hero Camera Position: Runway low hero -> climbs behind squadron -> wide space V-formation -> level battle -> strictly downward dive behind Luke -> cockpit (0,0,10)
+    // Hero Camera Position: Runway low hero -> climbs behind squadron -> wide space V-formation -> level battle -> high chase over Death Star surface diving steeply into trench -> cockpit (0,0,10)
     const CAM_POS_SPLINE = buildVec3Spline([
         { t:  0.00, x: -13.5, y:  5.6, z: 22.0 },
         { t:  1.25, x: -10.8, y:  7.4, z: 20.8 },
@@ -227,12 +228,12 @@
         { t:  3.60, x:  -4.2, y: 36.2, z: 28.5 },
         { t:  5.25, x:   4.6, y: 39.2, z: 29.8 },
         { t:  6.80, x:   6.0, y: 38.6, z: 26.8 },
-        { t:  8.65, x:   1.8, y: 37.8, z: 21.8 },
-        { t: 10.00, x:  -2.2, y: 35.2, z: 18.0 },
-        { t: 10.50, x:  -3.0, y: 32.8, z: 16.5 },
-        { t: 11.45, x:  -1.4, y: 18.5, z: 13.5 },
-        { t: 12.40, x:  -0.3, y:  3.8, z: 11.0 },
-        { t: 13.05, x:   0.0, y:  0.45, z: 10.2 },
+        { t:  8.65, x:   1.8, y: 38.0, z: 21.8 },
+        { t:  9.80, x:  -2.6, y: 38.0, z: 17.5 },
+        { t: 10.80, x:  -1.8, y: 27.5, z: 14.5 },
+        { t: 11.80, x:  -0.7, y: 11.5, z: 11.8 },
+        { t: 12.60, x:  -0.15, y: 2.2, z: 10.6 },
+        { t: 13.10, x:   0.0, y:  0.35, z: 10.15 },
         { t: 13.50, x:   0.0, y:  0.0, z: 10.0 }
     ], true);
 
@@ -244,12 +245,12 @@
         { t:  3.60, x:  0.5, y: 31.5, z: -245.0 },
         { t:  5.25, x:  0.4, y: 29.5, z: -235.0 },
         { t:  6.80, x:  0.0, y: 27.0, z: -195.0 },
-        { t:  8.65, x: -1.0, y: 21.5, z: -145.0 },
-        { t: 10.00, x: -0.9, y: 15.5, z:  -95.0 },
-        { t: 10.50, x: -0.8, y: 12.5, z:  -78.0 },
-        { t: 11.45, x: -0.3, y:  3.2, z:  -60.0 },
-        { t: 12.40, x:  0.0, y:  0.35, z: -52.0 },
-        { t: 13.05, x:  0.0, y:  0.1, z:  -50.0 },
+        { t:  8.65, x: -1.0, y: 20.0, z: -145.0 },
+        { t:  9.80, x: -0.8, y: 12.0, z:  -85.0 },
+        { t: 10.80, x: -0.4, y:  5.0, z:  -65.0 },
+        { t: 11.80, x: -0.15, y: 1.2, z:  -55.0 },
+        { t: 12.60, x:  0.0, y:  0.2, z:  -51.0 },
+        { t: 13.10, x:  0.0, y:  0.05, z: -50.0 },
         { t: 13.50, x:  0.0, y:  0.0, z:  -50.0 }
     ], true);
 
@@ -276,32 +277,28 @@
         false
     );
 
-    // Distant Death Star Sphere trajectory:
-    // Completely hidden until t=3.8s (canon=3.20), then emerges as a tiny distant pinpoint (scale 0.05 at z=-1050,
-    // safely inside camera.far=1200) and grows smoothly over 15 full seconds to looming scale 1.0 at z=-300 (canon=6.80),
-    // then fills the lower/forward screen at FULL opacity (1.0) right beneath the trench decks while Luke dives down into
-    // the trench, hiding ONLY once Luke & camera are deep inside the trench walls (canon=12.75, lukeY<1.2, dsTopY=-14)!
+    // Distant Death Star Sphere trajectory (strictly Acts 2–3, 3.8s -> 21.8s):
+    // Completely hidden until t=3.8s (canon=3.20), then grows smoothly from tiny distant pinpoint (scale 0.05 at z=-1050)
+    // to massive looming battle station directly ahead/below Luke at t=21.8s (canon≈9.80, scale 1.38 at z=-220) —
+    // NO shrinking, NO sinking into the trench! At exact t=21.8s, clean Star Wars cinematic cut switches DS OFF & Trench ON!
     const DS_POS_SPLINE = buildVec3Spline([
         { t:  3.20, x: 22.0, y:   44.0, z: -1050.0 },
         { t:  4.10, x: 16.5, y:   39.5, z:  -895.0 },
         { t:  5.00, x: 11.0, y:   35.0, z:  -710.0 },
         { t:  5.90, x:  6.4, y:   30.8, z:  -508.0 },
         { t:  6.80, x:  2.8, y:   27.0, z:  -300.0 },
-        { t:  8.35, x:  0.0, y:   -4.0, z:  -255.0 },
-        { t:  9.50, x:  0.0, y:  -88.0, z:  -238.0 },
-        { t: 10.50, x:  0.0, y: -148.0, z:  -230.0 },
-        { t: 11.45, x:  0.0, y: -172.0, z:  -235.0 },
-        { t: 12.75, x:  0.0, y: -185.0, z:  -245.0 }
+        { t:  8.35, x:  0.0, y:   14.0, z:  -255.0 },
+        { t:  9.85, x:  0.0, y:    2.0, z:  -220.0 }
     ], true);
 
     const DS_SCALE_SPLINE = buildScalarSpline(
-        [3.20, 4.10, 5.00, 5.90, 6.80, 8.35, 9.50, 10.50, 11.45, 12.75],
-        [0.05, 0.13, 0.31, 0.61, 1.00, 1.28, 1.46,  1.62,  1.75,  1.80],
+        [3.20, 4.10, 5.00, 5.90, 6.80, 8.35, 9.85],
+        [0.05, 0.13, 0.31, 0.61, 1.00, 1.22, 1.38],
         true
     );
 
     const DS_BASE_RADIUS = 95;
-    const DS_HIDE_CANON = 12.75;
+    const DS_HIDE_CANON = 9.85;
 
     // Forward virtual cruise speed (0 on runway -> brisk high-speed space cruise -> trench speed)
     function evalForwardSpeed(t) {
@@ -434,9 +431,9 @@
         const worldVy = vy + yav.dyDrop * 0.52 * climbInfluence;
         const worldVz = vz - Math.max(24, vFwd);
 
-        // Smooth pitch & yaw aligned along true 3D flight velocity (pronounced nose-down pitch during Act 4 trench dive!)
-        const diveBoost = smootherstep((t - 10.1) / 0.7) * (1 - smootherstep((t - 12.1) / 0.9));
-        const effWorldVy = worldVy * (1 + diveBoost * 2.2);
+        // Smooth pitch & yaw aligned along true 3D flight velocity (pronounced nose-down pitch during Act 3->4 trench dive!)
+        const diveBoost = smootherstep((t - 9.4) / 0.6) * (1 - smootherstep((t - 12.2) / 0.8));
+        const effWorldVy = worldVy * (1 + diveBoost * 2.4);
         const airspeed = Math.max(24, Math.hypot(vx, -worldVz));
         const flightBlend = smootherstep((t - 0.52) / 0.55); // Flat 0° while parked on tarmac!
         const pitch = clamp(Math.atan2(effWorldVy, airspeed), -0.54, 0.36) * flightBlend;
@@ -1644,21 +1641,22 @@
 
     function updateDeathStarSphere(tSec, wallElapsed) {
         if (!deathStarSphere) return;
-        // Death Star COMPLETELY HIDDEN during Yavin 4 takeoff (0.0s–3.8s),
-        // then stays visible at FULL opacity (1.0) looming beneath the trench until Luke & camera are deep inside the trench (canon=12.75)!
-        if (wallElapsed < ACT1_WALL_END - 1e-4 || tSec < 3.20 - 1e-4 || tSec > DS_HIDE_CANON) {
+        // STRICT MUTUAL EXCLUSION:
+        // Hidden during Yavin 4 takeoff (wall < 3.8s) AND hidden after the 21.8s cinematic cut to surface trench!
+        if (wallElapsed < ACT1_WALL_END - 1e-4 || wallElapsed >= TRENCH_CUT_WALL - 1e-4) {
             deathStarSphere.visible = false;
             return;
         }
 
         deathStarSphere.visible = true;
-        const pos = evalVec3Spline(DS_POS_SPLINE, tSec);
-        const sc = evalScalarSpline(DS_SCALE_SPLINE, tSec).v;
+        const clampedDsT = Math.min(Math.max(tSec, 3.20), DS_HIDE_CANON);
+        const pos = evalVec3Spline(DS_POS_SPLINE, clampedDsT);
+        const sc = evalScalarSpline(DS_SCALE_SPLINE, clampedDsT).v;
         deathStarSphere.position.set(pos.x, pos.y, pos.z);
         deathStarSphere.scale.setScalar(sc);
         deathStarSphere.rotation.y = (wallElapsed - ACT1_WALL_END) * 0.012;
 
-        // Smooth fade-in at wall=3.8s -> 4.45s; NEVER fade out into empty space in front of the player!
+        // Smooth fade-in at wall=3.8s -> 4.45s; stays at FULL opacity (1.0) right up to the crisp 21.8s cinematic cut!
         const dsAlpha = smootherstep((wallElapsed - ACT1_WALL_END) / 0.65);
         for (let i = 0; i < deathStarFadeMats.length; i++) {
             const entry = deathStarFadeMats[i];
@@ -1693,7 +1691,7 @@
         for (let i = 0; i < allies.length; i++) {
             const a = allies[i];
             const ac = a.cfg;
-            const pos = enforceDeathStarClearance(evalAllyPosition(ac, tSec), tSec, 48);
+            const pos = enforceDeathStarClearance(evalAllyPosition(ac, tSec), tSec, 55);
 
             if (pos.peelProgress >= 1.0) {
                 a.mesh.visible = false;
@@ -1704,7 +1702,7 @@
             a.mesh.position.set(pos.x, pos.y, pos.z);
 
             const att = evalShipAttitude(function (ts) {
-                return enforceDeathStarClearance(evalAllyPosition(ac, ts), ts, 48);
+                return enforceDeathStarClearance(evalAllyPosition(ac, ts), ts, 55);
             }, tSec, 1.08);
             a.mesh.rotation.set(att.pitch, att.yaw, att.roll);
         }
@@ -1723,7 +1721,7 @@
 
             tObj.mesh.visible = true;
             const u = localT / tc.dur;
-            const b = enforceDeathStarClearance(evalCubicBezier(tc.p0, tc.p1, tc.p2, tc.p3, u), tSec, 48);
+            const b = enforceDeathStarClearance(evalCubicBezier(tc.p0, tc.p1, tc.p2, tc.p3, u), tSec, 55);
 
             tObj.mesh.position.set(b.x, b.y, b.z);
             tObj.mesh.lookAt(b.x + b.vx, b.y + b.vy, b.z + b.vz);
@@ -2164,11 +2162,10 @@
             // 3. Spherical Yavin 4 Globe Recession, Golden Sky Fade -> Starry Space & Fog Blend
             updateAtmosphericEnvironment(tClamped, camPos);
 
-            // 4. Hidden-then-Growing Distant Death Star Approach -> Seamless Overlap & Trench Rising Out of Death Star Hull
+            // 4. STRICT MUTUAL EXCLUSION: Death Star Sphere (3.8s..21.8s) -> Crisp Star Wars Cinematic Cut -> Surface Trench (21.8s..25.5s, y=0)
             updateDeathStarSphere(tClamped, wallClamped);
-            const showTrench = tClamped >= 9.20;
-            const trenchOffsetY = showTrench ? lerp(-28.0, 0.0, smootherstep((tClamped - 9.20) / 1.40)) : 0.0;
-            setTrenchVisible(showTrench, trenchOffsetY);
+            const showTrench = wallClamped >= TRENCH_CUT_WALL - 1e-4;
+            setTrenchVisible(showTrench, 0.0);
 
             const starScrollSpeed = evalForwardSpeed(tClamped) * 0.86 * smootherstep((tClamped - 1.5) / 1.6);
             const trenchScrollSpeed = showTrench ? 178 : 0;
