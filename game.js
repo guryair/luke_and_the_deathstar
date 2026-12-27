@@ -398,7 +398,7 @@ const endStats = document.getElementById('end-stats');
 // --- Three.js Scene Setup ---
 const container = document.getElementById('game-container');
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x040711, 0.0028);
+scene.fog = new THREE.FogExp2(0x08090c, 0.0028);
 
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1200);
 camera.position.set(0, 0, 10);
@@ -548,18 +548,18 @@ function createRealisticLaserBolt(glowHex, length = 6.5, coreRadius = 0.085) {
     return group;
 }
 
-// Lighting (Dark, Moody Cinematic Star Wars Trench Lighting)
-const ambientLight = new THREE.AmbientLight(0x28364a, 0.28);
+// Lighting (Crisp Neutral Star Wars Episode IV Death Star Trench Lighting — ZERO Blue Cast!)
+const ambientLight = new THREE.AmbientLight(0x5a5e64, 0.36);
 scene.add(ambientLight);
 
-const hemiLight = new THREE.HemisphereLight(0x4b6e99, 0x0a101a, 0.18);
+const hemiLight = new THREE.HemisphereLight(0x8e9298, 0x16181c, 0.28);
 scene.add(hemiLight);
 
-const dirLight = new THREE.DirectionalLight(0xffe8cc, 1.15);
-dirLight.position.set(-75, 58, 30); // Illuminates right trench wall & metallic greebles with cinematic contrast
+const dirLight = new THREE.DirectionalLight(0xfff4e6, 1.15);
+dirLight.position.set(-75, 58, 30); // Illuminates right trench wall & steel greebles with movie-accurate gray contrast
 scene.add(dirLight);
 
-const rimLight = new THREE.DirectionalLight(0x3a6aa3, 0.25);
+const rimLight = new THREE.DirectionalLight(0xd2d6dc, 0.34);
 rimLight.position.set(45, 25, -40);
 scene.add(rimLight);
 
@@ -658,51 +658,49 @@ function createDeathStarGreebleTexture() {
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = '#1d324c';
+    // Authentic Episode IV neutral battleship-gray Death Star steel plating (matches reference photo!)
+    ctx.fillStyle = '#404347';
     ctx.fillRect(0, 0, 512, 512);
 
-    // Photorealistic weathered gunmetal-blue Imperial steel plating
     for (let y = 0; y < 512; y += 32) {
         for (let x = 0; x < 512; x += 32) {
-            const b = 88 + Math.floor(Math.random() * 58);
-            const g = Math.floor(b * 0.68);
-            const r = Math.floor(b * 0.44);
-            ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+            const v = 98 + Math.floor(Math.random() * 62);
+            ctx.fillStyle = `rgb(${v}, ${v}, ${v + 1})`;
             ctx.fillRect(x + 2, y + 2, 28, 28);
 
-            // Subtle metallic edge highlight & shadow bevel
-            ctx.fillStyle = 'rgba(210, 230, 255, 0.12)';
+            // Subtle crisp steel highlight & shadow bevel
+            ctx.fillStyle = 'rgba(235, 237, 240, 0.15)';
             ctx.fillRect(x + 2, y + 2, 28, 2);
-            ctx.fillStyle = 'rgba(8, 16, 28, 0.35)';
+            ctx.fillStyle = 'rgba(22, 24, 28, 0.36)';
             ctx.fillRect(x + 2, y + 28, 28, 2);
 
             // Micro rivets on corners
-            ctx.fillStyle = 'rgba(180, 205, 230, 0.25)';
+            ctx.fillStyle = 'rgba(215, 218, 222, 0.25)';
             ctx.fillRect(x + 4, y + 4, 2, 2);
             ctx.fillRect(x + 26, y + 4, 2, 2);
 
             // Recessed dark industrial vents/louvers
-            if (Math.random() < 0.32) {
-                ctx.fillStyle = '#0a1422';
+            if (Math.random() < 0.34) {
+                ctx.fillStyle = '#202226';
                 ctx.fillRect(x + 6, y + 8, 18, 5);
                 ctx.fillRect(x + 6, y + 17, 18, 4);
             }
-            // Subtle warm/cool recessed work lights
+            // Subtle warm-white technical indicator specks
             if (Math.random() < 0.06) {
-                ctx.fillStyle = '#cde8ff';
+                ctx.fillStyle = '#e5e2d8';
                 ctx.fillRect(x + 12, y + 13, 5, 3);
             }
         }
     }
 
-    // Grime & oil weathering streaks
+    // Industrial grime & oil weathering streaks (neutral charcoal)
     for (let i = 0; i < 65; i++) {
-        ctx.fillStyle = `rgba(6, 12, 22, ${0.12 + Math.random() * 0.18})`;
+        ctx.fillStyle = `rgba(24, 26, 30, ${0.12 + Math.random() * 0.18})`;
         ctx.fillRect(Math.random() * 512, Math.random() * 512, 3 + Math.random() * 16, 16 + Math.random() * 64);
     }
 
     // Deep panel seam grooves
-    ctx.strokeStyle = '#091320';
+    ctx.strokeStyle = '#25272b';
     ctx.lineWidth = 3;
     for (let i = 0; i <= 512; i += 64) {
         ctx.beginPath();
@@ -1540,11 +1538,11 @@ const SEGMENT_LENGTH = 25;
 const NUM_SEGMENTS = 20;
 const TRENCH_WRAP_Z = 75; // Extends behind/under the high aerial intro camera with lean 60fps segment count!
 
-// Lightweight Lambert materials + merged geometries per trench segment (slashes 620 trench draw calls -> 60!)
-const wallMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0x3b6699 });
-const panelMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0x264872 });
-const surfaceDeckMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0x46688f });
-const darkGreebleMat = new THREE.MeshLambertMaterial({ color: 0x162b46 });
+// Lightweight Lambert materials in authentic neutral battleship-gray matching the Death Star photo (60 trench draw calls total!)
+const wallMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0xa4a8ad });
+const panelMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0x767a80 });
+const surfaceDeckMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0xb4b8bc });
+const darkGreebleMat = new THREE.MeshLambertMaterial({ color: 0x3b3f45 });
 const floorStreakMat = new THREE.MeshBasicMaterial({ color: 0xd7dde6 });
 
 function createTrenchSegment(zPos, segIndex = 0) {

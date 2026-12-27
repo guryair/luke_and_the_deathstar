@@ -1240,22 +1240,163 @@
         return plumes;
     }
 
+    function createDeathStarHullTexture() {
+        if (typeof document === 'undefined') return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = 1024;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+
+        let seed = 19770525;
+        function rand() {
+            seed = (seed * 16807) % 2147483647;
+            return (seed - 1) / 2147483646;
+        }
+
+        // Base neutral battleship steel gray (ZERO blue tint!)
+        ctx.fillStyle = '#82868a';
+        ctx.fillRect(0, 0, 1024, 512);
+
+        // Varied large armor sector plates in neutral metallic grays
+        const plateShades = ['#686c70', '#767a7e', '#84888c', '#94989c', '#a6aaae', '#707478'];
+        const cols = 32;
+        const rows = 16;
+        const cw = 1024 / cols;
+        const rh = 512 / rows;
+
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                ctx.fillStyle = plateShades[Math.floor(rand() * plateShades.length)];
+                ctx.fillRect(c * cw, r * rh, cw, rh);
+
+                // Dense micro-greeble rectangular blocks & city-sprawl texture inside each sector
+                const subCount = 10 + Math.floor(rand() * 14);
+                for (let s = 0; s < subCount; s++) {
+                    const shade = 78 + Math.floor(rand() * 98);
+                    ctx.fillStyle = `rgb(${shade},${shade + 1},${shade + 2})`;
+                    const bx = c * cw + rand() * (cw - 3);
+                    const by = r * rh + rand() * (rh - 2);
+                    const bw = 2 + rand() * 8;
+                    const bh = 1.5 + rand() * 5;
+                    ctx.fillRect(bx, by, bw, bh);
+                }
+
+                // Tiny dark recessed vents / shadow pits
+                for (let d = 0; d < 4; d++) {
+                    ctx.fillStyle = rand() < 0.5 ? '#2a2d31' : '#3d4146';
+                    ctx.fillRect(
+                        c * cw + rand() * (cw - 3),
+                        r * rh + rand() * (rh - 2),
+                        1.5 + rand() * 4,
+                        1.5 + rand() * 3
+                    );
+                }
+            }
+        }
+
+        // Crisp dark panel seam grid lines
+        ctx.strokeStyle = 'rgba(34, 37, 41, 0.62)';
+        ctx.lineWidth = 1.2;
+        for (let c = 0; c <= cols; c++) {
+            ctx.beginPath();
+            ctx.moveTo(c * cw, 0);
+            ctx.lineTo(c * cw, 512);
+            ctx.stroke();
+        }
+        for (let r = 0; r <= rows; r++) {
+            ctx.beginPath();
+            ctx.moveTo(0, r * rh);
+            ctx.lineTo(1024, r * rh);
+            ctx.stroke();
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(3, 2);
+        tex.needsUpdate = true;
+        return tex;
+    }
+
+    function createSuperlaserDishTexture() {
+        if (typeof document === 'undefined') return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+
+        const cx = 128, cy = 128, r = 122;
+        ctx.clearRect(0, 0, 256, 256);
+
+        // Concave bowl directional shading: shadowed upper-left interior -> lit lower-right neutral-gray slope (matching photo!)
+        const bowlGrad = ctx.createRadialGradient(cx + 38, cy + 28, 12, cx - 18, cy - 18, r * 1.15);
+        bowlGrad.addColorStop(0.00, '#b2b2aa');
+        bowlGrad.addColorStop(0.32, '#8b8e8c');
+        bowlGrad.addColorStop(0.65, '#4c5054');
+        bowlGrad.addColorStop(1.00, '#26292d');
+        ctx.fillStyle = bowlGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle concentric structural terrace rings inside the concave dish
+        for (let rr = 28; rr < r - 6; rr += 18) {
+            ctx.strokeStyle = 'rgba(28, 30, 34, 0.34)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        // 8 radial emitter focus spokes converging on the central hub
+        ctx.strokeStyle = 'rgba(24, 26, 30, 0.38)';
+        ctx.lineWidth = 1.6;
+        for (let k = 0; k < 8; k++) {
+            const ang = (k / 8) * Math.PI * 2 + 0.2;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(ang) * 18, cy + Math.sin(ang) * 18);
+            ctx.lineTo(cx + Math.cos(ang) * (r - 4), cy + Math.sin(ang) * (r - 4));
+            ctx.stroke();
+        }
+
+        // Dark central superlaser emitter hub
+        const hubGrad = ctx.createRadialGradient(cx - 5, cy - 5, 3, cx, cy, 22);
+        hubGrad.addColorStop(0.0, '#3a3e42');
+        hubGrad.addColorStop(0.6, '#1f2226');
+        hubGrad.addColorStop(1.0, '#121416');
+        ctx.fillStyle = hubGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp dark outer rim + bright metallic inner bevel ring
+        ctx.strokeStyle = '#181a1d';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r - 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(205, 208, 212, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r - 6, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+    }
+
     function buildDistantDeathStar() {
         const dsGroup = new THREE.Group();
         deathStarFadeMats = [];
         const radius = DS_BASE_RADIUS;
-        const greebleTex = cfg && cfg.deathStarGreebleTex;
+        const dsTex = createDeathStarHullTexture();
+        const dishTex = createSuperlaserDishTexture();
 
-        let dsTex = null;
-        if (greebleTex) {
-            dsTex = greebleTex.clone();
-            dsTex.needsUpdate = true;
-            dsTex.wrapS = THREE.RepeatWrapping;
-            dsTex.wrapT = THREE.RepeatWrapping;
-            dsTex.repeat.set(6, 4);
-        }
-
-        // 1. ONE SOLID Armored Death Star Sphere with a REAL CARVED-IN GROOVE (חריץ) from equator (middle) UP to top!
+        // 1. ONE SOLID Armored Neutral-Gray Death Star Sphere with a REAL CARVED-IN GROOVE (חריץ) from equator (middle) UP to top!
         // Rotate by PI/2 around Z BEFORE carving so latitude rings run strictly at constant X (razor-straight canyon walls & zero north-pole rings!)
         const sphereGeo = new THREE.SphereGeometry(radius, 72, 96);
         sphereGeo.rotateZ(Math.PI / 2);
@@ -1282,13 +1423,12 @@
                     const depth = 18.0 * merMask * wallT;
                     targetR = rOrig - depth;
 
-                    // Darken recessed canyon interior & walls for crisp Star Wars contrast
+                    // Neutral dark steel gray canyon interior & walls (#363a3f floor, #585c62 walls — ZERO blue tint!)
                     const floorT = (1 - smootherstep((absX - 17.5) / 3.5)) * merMask;
                     const wallShadeT = wallT * merMask;
-                    // Floor color (#22364d -> ~0.28, 0.42, 0.58), Wall color (#425e7d -> ~0.52, 0.66, 0.80)
-                    cr = lerp(1.0, lerp(0.54, 0.28, floorT), wallShadeT);
-                    cg = lerp(1.0, lerp(0.68, 0.42, floorT), wallShadeT);
-                    cb = lerp(1.0, lerp(0.82, 0.58, floorT), wallShadeT);
+                    cr = lerp(1.0, lerp(0.56, 0.34, floorT), wallShadeT);
+                    cg = lerp(1.0, lerp(0.58, 0.36, floorT), wallShadeT);
+                    cb = lerp(1.0, lerp(0.60, 0.38, floorT), wallShadeT);
 
                     const scaleR = targetR / rOrig;
                     posAttr.setXYZ(i, vx * scaleR, vy * scaleR, vz * scaleR);
@@ -1310,11 +1450,11 @@
         const sphereMat = new THREE.MeshStandardMaterial({
             map: dsTex,
             bumpMap: dsTex,
-            bumpScale: 1.6,
-            color: 0x6c88a8,
+            bumpScale: 1.8,
+            color: 0xd8dce0,
             vertexColors: true,
             roughness: 0.78,
-            metalness: 0.40,
+            metalness: 0.34,
             transparent: true,
             opacity: 1.0,
             fog: false
@@ -1323,13 +1463,13 @@
         const solidSphere = new THREE.Mesh(sphereGeo, sphereMat);
         dsGroup.add(solidSphere);
 
-        // 2. Iconic Horizontal Equatorial Groove Band (marks the middle between bottom half and top half!)
-        const eqBandGeo = new THREE.TorusGeometry(radius - 0.8, 2.6, 8, 64);
+        // 2. Crisp Thin Dark Equatorial Trench Seam + Smooth Lighter Armor Collars (matching photo!)
+        const eqBandGeo = new THREE.TorusGeometry(radius - 0.5, 2.0, 8, 72);
         eqBandGeo.rotateX(Math.PI / 2);
         const eqBandMat = new THREE.MeshStandardMaterial({
-            color: 0x161c26,
-            roughness: 0.85,
-            metalness: 0.55,
+            color: 0x151719,
+            roughness: 0.88,
+            metalness: 0.45,
             transparent: true,
             opacity: 1.0,
             fog: false
@@ -1337,66 +1477,74 @@
         deathStarFadeMats.push({ mat: eqBandMat, baseOpacity: 1.0 });
         dsGroup.add(new THREE.Mesh(eqBandGeo, eqBandMat));
 
-        // 4. Iconic Superlaser Focus Dish on the upper-left side (cleanly away from the center vertical trench!)
-        const dishPivot = new THREE.Group();
-        const dishNormal = new THREE.Vector3(-0.56, 0.36, 0.745).normalize();
-        dishPivot.position.copy(dishNormal).multiplyScalar(radius - 2.5);
-        dishPivot.lookAt(dishNormal.clone().multiplyScalar(radius + 120));
-
-        const dishRimMat = new THREE.MeshStandardMaterial({
-            color: 0x4b5563,
-            roughness: 0.65,
-            metalness: 0.6,
-            side: THREE.DoubleSide,
+        const eqCollarGeo = new THREE.TorusGeometry(radius - 0.8, 1.3, 6, 72);
+        eqCollarGeo.rotateX(Math.PI / 2);
+        const eqCollarMat = new THREE.MeshStandardMaterial({
+            color: 0xb2b6ba,
+            roughness: 0.72,
+            metalness: 0.32,
             transparent: true,
             opacity: 1.0,
             fog: false
         });
-        deathStarFadeMats.push({ mat: dishRimMat, baseOpacity: 1.0 });
-        dishPivot.add(new THREE.Mesh(new THREE.RingGeometry(42, 60, 32), dishRimMat));
+        deathStarFadeMats.push({ mat: eqCollarMat, baseOpacity: 1.0 });
+        const upperCollar = new THREE.Mesh(eqCollarGeo, eqCollarMat);
+        upperCollar.position.y = 4.2;
+        dsGroup.add(upperCollar);
+        const lowerCollar = new THREE.Mesh(eqCollarGeo, eqCollarMat);
+        lowerCollar.position.y = -4.2;
+        dsGroup.add(lowerCollar);
+
+        // 3. Authentic Concave Shaded Metallic Superlaser Crater/Dish on the UPPER-RIGHT Front Hemisphere (matching photo!)
+        const dishPivot = new THREE.Group();
+        const dishNormal = new THREE.Vector3(0.46, 0.44, 0.77).normalize();
+        dishPivot.position.copy(dishNormal).multiplyScalar(radius - 6.5);
+        dishPivot.lookAt(dishNormal.clone().multiplyScalar(radius + 140));
 
         const dishBowlMat = new THREE.MeshStandardMaterial({
-            color: 0x262f3d,
-            roughness: 0.72,
-            metalness: 0.55,
+            map: dishTex,
+            color: 0xffffff,
+            roughness: 0.70,
+            metalness: 0.36,
             side: THREE.DoubleSide,
             transparent: true,
             opacity: 1.0,
             fog: false
         });
         deathStarFadeMats.push({ mat: dishBowlMat, baseOpacity: 1.0 });
-        const dishBowl = new THREE.Mesh(new THREE.CircleGeometry(43, 32), dishBowlMat);
-        dishBowl.position.z = -2.2;
+        const dishBowl = new THREE.Mesh(new THREE.CircleGeometry(62, 40), dishBowlMat);
         dishPivot.add(dishBowl);
 
-        const innerRingMat = new THREE.MeshBasicMaterial({
-            color: 0x5eead4,
-            transparent: true,
-            opacity: 0.38,
+        const dishRimMat = new THREE.MeshStandardMaterial({
+            color: 0x9fa3a8,
+            roughness: 0.64,
+            metalness: 0.42,
             side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 1.0,
             fog: false
         });
-        deathStarFadeMats.push({ mat: innerRingMat, baseOpacity: 0.38 });
-        const innerRing = new THREE.Mesh(new THREE.RingGeometry(11, 15, 24), innerRingMat);
-        innerRing.position.z = -1.0;
-        dishPivot.add(innerRing);
+        deathStarFadeMats.push({ mat: dishRimMat, baseOpacity: 1.0 });
+        const dishRim = new THREE.Mesh(new THREE.RingGeometry(59.5, 63.5, 40), dishRimMat);
+        dishRim.position.z = 0.6;
+        dishPivot.add(dishRim);
 
         dsGroup.add(dishPivot);
 
-        // 5. Subtle Rim Atmospheric Halo Sprite behind the Death Star for deep-space scale (fades out cleanly before Luke enters)
+        // 4. Subtle Neutral-Gray Atmospheric Rim Halo Sprite behind the Death Star (zero blue tint!)
         deathStarHaloMat = null;
         if (cfg && cfg.fireGlowTex) {
             deathStarHaloMat = new THREE.SpriteMaterial({
                 map: cfg.fireGlowTex,
-                color: 0x3b6ea5,
+                color: 0x84888e,
                 transparent: true,
-                opacity: 0.24,
+                opacity: 0.14,
                 blending: THREE.AdditiveBlending,
                 depthWrite: false,
                 fog: false
             });
             const halo = new THREE.Sprite(deathStarHaloMat);
-            halo.scale.set(radius * 2.75, radius * 2.75, 1);
+            halo.scale.set(radius * 2.65, radius * 2.65, 1);
             halo.position.set(0, 0, -40);
             dsGroup.add(halo);
         }
@@ -1766,7 +1914,7 @@
         }
         if (deathStarHaloMat) {
             const haloFadeOut = 1 - smootherstep((tSec - 7.5) / 2.0);
-            deathStarHaloMat.opacity = 0.24 * dsAlpha * haloFadeOut;
+            deathStarHaloMat.opacity = 0.14 * dsAlpha * haloFadeOut;
         }
     }
 
