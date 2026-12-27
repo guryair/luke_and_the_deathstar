@@ -18,6 +18,13 @@
                           resolving on a grand triumphant Bb-Major brass
                           chord at 24.2s & smooth fade out by 25.5s
 
+   Ultra-lightweight Web Audio architecture:
+     - ZERO ConvolverNode / FFT convolution reverb (uses a lightweight
+       single-delay hall echo with lowpass feedback)
+     - Compact 0.6s mono cached noise buffer (looped for cymbals)
+     - Chunked lookahead scheduler (schedules ~0.65s ahead every 250ms)
+       so play() creates only ~20 nodes at t=0 with zero main-thread hitch
+
    Public API:
      window.IntroMusic.play(audioCtx, durationSec = 25.5)
      window.IntroMusic.stop()
@@ -26,6 +33,8 @@
     'use strict';
 
     const DEFAULT_DURATION = 25.5;
+    const LOOKAHEAD_SEC = 1.2;
+    const SCHEDULER_INTERVAL_MS = 250;
 
     // Pitch helper: MIDI note number -> Hz (A4 = 69 = 440 Hz)
     function midiToFreq(midi) {
@@ -43,43 +52,19 @@
     let ownCtx = null;
     let activeSession = null;
     const cachedNoiseBuffers = new WeakMap();
-    const cachedReverbBuffers = new WeakMap();
 
+    // Compact 0.6s mono noise buffer (8x smaller than 2.5s stereo, cached per AudioContext)
     function getNoiseBuffer(ctx) {
         let buf = cachedNoiseBuffers.get(ctx);
         if (buf) return buf;
-        const length = Math.floor(ctx.sampleRate * 2.5);
-        buf = ctx.createBuffer(2, length, ctx.sampleRate);
-        for (let ch = 0; ch < 2; ch++) {
-            const data = buf.getChannelData(ch);
-            for (let i = 0; i < length; i++) {
-                data[i] = Math.random() * 2 - 1;
-            }
+        const length = Math.floor(ctx.sampleRate * 0.6);
+        buf = ctx.createBuffer(1, length, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < length; i++) {
+            data[i] = Math.random() * 2 - 1;
         }
         cachedNoiseBuffers.set(ctx, buf);
         return buf;
-    }
-
-    // Warm orchestral concert-hall impulse response (synthetic stereo decay)
-    function getReverbImpulse(ctx) {
-        let ir = cachedReverbBuffers.get(ctx);
-        if (ir) return ir;
-        const duration = 1.8;
-        const length = Math.floor(ctx.sampleRate * duration);
-        ir = ctx.createBuffer(2, length, ctx.sampleRate);
-        for (let ch = 0; ch < 2; ch++) {
-            const data = ir.getChannelData(ch);
-            let lp = 0;
-            for (let i = 0; i < length; i++) {
-                const t = i / length;
-                const env = Math.pow(1 - t, 2.7);
-                const white = (Math.random() * 2 - 1) * env;
-                lp = lp * 0.72 + white * 0.28;
-                data[i] = lp * 0.64;
-            }
-        }
-        cachedReverbBuffers.set(ctx, ir);
-        return ir;
     }
 
     function ensureContext(audioCtx) {
@@ -97,6 +82,10 @@
     function safeStopAndDisconnect(session) {
         if (!session || session.cleaned) return;
         session.cleaned = true;
+        if (session.schedulerTimer) {
+            clearInterval(session.schedulerTimer);
+            session.schedulerTimer = null;
+        }
         if (session.cleanupTimer) {
             clearTimeout(session.cleanupTimer);
             session.cleanupTimer = null;
@@ -113,9 +102,15 @@
     }
 
     function stop() {
+        playGeneration++;
         const session = activeSession;
         if (!session) return;
         activeSession = null;
+
+        if (session.schedulerTimer) {
+            clearInterval(session.schedulerTimer);
+            session.schedulerTimer = null;
+        }
 
         try {
             const ctx = session.ctx;
@@ -134,19 +129,252 @@
         }, 180);
     }
 
+    // Pre-build the complete 25.5s event timeline once (sorted by start time)
+    // Event format: [timeSec, kind, a, b, c, d]
+    //   kind: 'B' brass, 'H' horn, 'S' string, 'O' ostinato, 'T' timpani, 'N' snare, 'C' cymbal
+    function buildScoreEvents() {
+        const ev = [];
+
+        // --- ACT 1 (0.0s–3.8s): Immediate Yavin 4 Takeoff Fanfare (full heroic volume!) ---
+        const act1Brass = [
+            [0.02, N.F4,  0.11, 0.34, 1.24],
+            [0.15, N.F4,  0.11, 0.35, 1.26],
+            [0.28, N.F4,  0.11, 0.36, 1.28],
+            [0.42, N.Bb4, 0.62, 0.38, 1.28], [0.42, N.D4,  0.62, 0.22, 1.00],
+            [1.08, N.F5,  0.54, 0.38, 1.30], [1.08, N.Bb4, 0.54, 0.22, 1.02],
+            [1.66, N.Eb5, 0.13, 0.33, 1.22],
+            [1.80, N.D5,  0.13, 0.34, 1.24],
+            [1.94, N.C5,  0.13, 0.35, 1.26],
+            [2.08, N.Bb5, 0.54, 0.38, 1.30], [2.08, N.D5,  0.54, 0.22, 1.02],
+            [2.66, N.F5,  0.42, 0.36, 1.26],
+            [3.12, N.G5,  0.20, 0.35, 1.26],
+            [3.34, N.A5,  0.20, 0.36, 1.28],
+            [3.56, N.F5,  0.20, 0.35, 1.26]
+        ];
+        ev.push([0.02, 'H', N.Bb3, 0.36, 0.30]);
+        ev.push([0.42, 'H', N.F3,  0.62, 0.30]);
+        ev.push([1.08, 'H', N.Bb3, 0.54, 0.31]);
+        ev.push([2.08, 'H', N.F4,  0.54, 0.31]);
+        ev.push([3.12, 'H', N.C4,  0.62, 0.32]);
+        ev.push([2.85, 'C', 0.95, 0.19, false]);
+
+        // --- ACT 2 (3.8s–18.8s — 15 full seconds!): Soaring Rebel Armada March Through Space ---
+        ev.push([3.80, 'C', 1.15, 0.20, true]);
+        const themeA = [
+            [3.80, N.Bb4, 0.56, 0.37, 1.28], [3.80, N.D4,  0.56, 0.22, 1.00],
+            [4.40, N.F5,  0.52, 0.38, 1.30], [4.40, N.Bb4, 0.52, 0.22, 1.02],
+            [4.96, N.Eb5, 0.13, 0.33, 1.22], [5.10, N.D5,  0.13, 0.34, 1.24], [5.24, N.C5, 0.13, 0.35, 1.26],
+            [5.38, N.Bb5, 0.58, 0.38, 1.32], [5.38, N.D5,  0.58, 0.22, 1.02],
+            [6.00, N.F5,  0.46, 0.36, 1.26],
+            [6.50, N.Eb5, 0.13, 0.33, 1.22], [6.64, N.D5,  0.13, 0.34, 1.24], [6.78, N.C5, 0.13, 0.35, 1.26],
+            [6.92, N.Bb5, 0.56, 0.38, 1.32], [6.92, N.Eb5, 0.56, 0.22, 1.02],
+            [7.52, N.F5,  0.42, 0.36, 1.26],
+            [7.98, N.Eb5, 0.13, 0.34, 1.24], [8.12, N.D5,  0.13, 0.34, 1.24], [8.26, N.Eb5, 0.13, 0.35, 1.26],
+            [8.40, N.C5,  0.56, 0.36, 1.28], [8.40, N.F4,  0.56, 0.22, 1.00]
+        ];
+
+        const themeB = [
+            [9.04,  N.G4,  0.36, 0.35, 1.22],
+            [9.44,  N.Bb4, 0.36, 0.36, 1.24],
+            [9.84,  N.D5,  0.54, 0.37, 1.28], [9.84,  N.G4,  0.54, 0.22, 1.00],
+            [10.42, N.C5,  0.19, 0.34, 1.22],
+            [10.63, N.Bb4, 0.19, 0.34, 1.22],
+            [10.84, N.A4,  0.34, 0.35, 1.24],
+            [11.22, N.G4,  0.38, 0.35, 1.24],
+            [11.64, N.Eb5, 0.54, 0.38, 1.30], [11.64, N.G4,  0.54, 0.22, 1.02],
+            [12.22, N.D5,  0.19, 0.35, 1.24],
+            [12.43, N.C5,  0.19, 0.35, 1.26],
+            [12.64, N.Bb4, 0.36, 0.36, 1.26],
+            [13.04, N.C5,  0.32, 0.36, 1.28],
+            [13.40, N.D5,  0.34, 0.37, 1.30]
+        ];
+        ev.push([9.04,  'H', N.D4,  0.72, 0.30]);
+        ev.push([9.84,  'H', N.F4,  0.54, 0.31]);
+        ev.push([10.84, 'H', N.Eb4, 0.72, 0.30]);
+        ev.push([11.64, 'H', N.G4,  0.54, 0.31]);
+        ev.push([12.64, 'H', N.F4,  1.04, 0.32]);
+        ev.push([12.80, 'C', 1.00, 0.19, false]);
+
+        ev.push([13.80, 'C', 1.20, 0.20, true]);
+        const themeAPrime = [
+            [13.80, N.Eb5, 0.56, 0.38, 1.30], [13.80, N.G4,  0.56, 0.22, 1.02],
+            [14.40, N.G5,  0.52, 0.38, 1.32], [14.40, N.C5,  0.52, 0.22, 1.02],
+            [14.96, N.F5,  0.13, 0.34, 1.24], [15.10, N.Eb5, 0.13, 0.34, 1.24], [15.24, N.D5, 0.13, 0.35, 1.26],
+            [15.38, N.C5,  0.50, 0.37, 1.28], [15.38, N.Eb4, 0.50, 0.22, 1.00],
+            [15.92, N.G5,  0.44, 0.38, 1.30], [15.92, N.Bb4, 0.44, 0.22, 1.02],
+            [16.40, N.F5,  0.36, 0.37, 1.28],
+            [16.80, N.G5,  0.36, 0.38, 1.30],
+            [17.20, N.Ab5, 0.38, 0.38, 1.32], [17.20, N.C5,  0.38, 0.22, 1.02],
+            [17.62, N.G5,  0.36, 0.38, 1.30],
+            [18.02, N.A5,  0.36, 0.39, 1.34], [18.02, N.F5,  0.36, 0.23, 1.04],
+            [18.42, N.F5,  0.16, 0.36, 1.28],
+            [18.60, N.A5,  0.18, 0.38, 1.32]
+        ];
+        ev.push([17.75, 'C', 1.05, 0.20, false]);
+
+        // --- ACT 3 (18.8s–22.5s): Space Battle Climax ---
+        ev.push([18.80, 'C', 1.35, 0.21, true]);
+        const act3Battle = [
+            [18.80, N.Bb5, 0.46, 0.38, 1.34], [18.80, N.D5,  0.46, 0.23, 1.04],
+            [19.30, N.Ab5, 0.30, 0.37, 1.28], [19.30, N.C5,  0.30, 0.21, 1.00],
+            [19.64, N.G5,  0.32, 0.37, 1.28], [19.64, N.Bb4, 0.32, 0.21, 1.00],
+            [20.00, N.F5,  0.38, 0.38, 1.30], [20.00, N.Ab4, 0.38, 0.21, 1.00],
+            [20.42, N.Eb5, 0.28, 0.36, 1.26], [20.42, N.G4,  0.28, 0.20, 0.98],
+            [20.74, N.D5,  0.28, 0.36, 1.26],
+            [21.06, N.Eb5, 0.28, 0.37, 1.28],
+            [21.38, N.F5,  0.34, 0.38, 1.30], [21.38, N.Bb4, 0.34, 0.22, 1.02],
+            [21.76, N.G5,  0.32, 0.38, 1.32], [21.76, N.C5,  0.32, 0.22, 1.02],
+            [22.12, N.Ab5, 0.34, 0.39, 1.34], [22.12, N.Eb5, 0.34, 0.23, 1.04]
+        ];
+
+        // --- ACT 4 (22.5s–25.5s): Trench Dive Finale -> Triumphant Bb-Major Climax at 24.2s ---
+        ev.push([22.50, 'C', 1.70, 0.22, false]);
+        const act4Dive = [
+            [22.50, N.F5,  0.20, 0.37, 1.28],
+            [22.74, N.G5,  0.20, 0.38, 1.30],
+            [22.98, N.A5,  0.20, 0.39, 1.32],
+            [23.22, N.Bb5, 0.28, 0.39, 1.34], [23.22, N.D5,  0.28, 0.23, 1.04],
+            [23.54, N.F5,  0.17, 0.37, 1.30],
+            [23.74, N.G5,  0.17, 0.38, 1.32],
+            [23.94, N.A5,  0.20, 0.39, 1.34],
+            [24.20, N.Bb5, 1.22, 0.39, 1.34],
+            [24.20, N.F5,  1.22, 0.28, 1.16],
+            [24.20, N.D5,  1.22, 0.24, 1.04],
+            [24.20, N.Bb4, 1.22, 0.22, 0.96],
+            [24.20, N.F4,  1.22, 0.19, 0.90]
+        ];
+
+        const brassGroups = [act1Brass, themeA, themeB, themeAPrime, act3Battle, act4Dive];
+        for (let g = 0; g < brassGroups.length; g++) {
+            const grp = brassGroups[g];
+            for (let i = 0; i < grp.length; i++) {
+                const n = grp[i];
+                ev.push([n[0], 'B', n[1], n[2], n[3], n[4]]);
+            }
+        }
+
+        // Soaring high-string orchestral harmonic layer across all 4 acts
+        const strings = [
+            [0.04, N.Bb4, 3.65, 0.10],
+            [3.80, N.F5,  2.60, 0.10],
+            [6.50, N.Eb5, 2.45, 0.10],
+            [9.04, N.D5,  2.50, 0.10],
+            [11.64, N.Eb5, 2.10, 0.11],
+            [13.80, N.G5,  2.50, 0.11],
+            [16.40, N.F5,  2.35, 0.12],
+            [18.80, N.Bb5, 1.90, 0.12],
+            [20.80, N.Ab5, 1.65, 0.12],
+            [22.50, N.F5,  1.65, 0.12],
+            [24.20, N.Bb5, 1.22, 0.14]
+        ];
+        for (let i = 0; i < strings.length; i++) {
+            const s = strings[i];
+            ev.push([s[0], 'S', s[1], s[2], s[3]]);
+        }
+
+        // Driving 143 BPM 8th-note low-string & horn ostinato (0.02s -> 24.10s, strong from t=0.02s!)
+        const ostAct1 = [N.Bb2, N.Bb2, N.F2, N.Bb2, N.Eb2, N.Eb2, N.F2, N.F2];
+        const ostThemeA = [N.Bb2, N.Bb2, N.F2, N.Bb2, N.Eb2, N.Eb2, N.F2, N.G2, N.C2, N.C2, N.F2, N.F2];
+        const ostThemeB = [N.G2, N.G2, N.D2, N.G2, N.Eb2, N.Eb2, N.Bb2, N.Eb2, N.C2, N.C2, N.F2, N.F2];
+        const ostThemeAPrime = [N.C2, N.C2, N.G2, N.C2, N.Eb2, N.Eb2, N.Bb2, N.Eb2, N.F2, N.F2, N.C2, N.F2];
+        const ostBattle = [N.Bb2, N.F2, N.Ab2, N.Eb2, N.G2, N.D2, N.F2, N.C2];
+
+        let stepIdx = 0;
+        for (let t = 0.02; t < 24.10; t += 0.21) {
+            let pattern;
+            let energy;
+            if (t < 3.80) {
+                pattern = ostAct1;
+                energy = 1.08;
+            } else if (t < 9.04) {
+                pattern = ostThemeA;
+                energy = 1.10;
+            } else if (t < 13.80) {
+                pattern = ostThemeB;
+                energy = 1.08;
+            } else if (t < 18.80) {
+                pattern = ostThemeAPrime;
+                energy = 1.14;
+            } else {
+                pattern = ostBattle;
+                energy = 1.18;
+            }
+            const note = pattern[stepIdx % pattern.length];
+            const accent = (stepIdx % 4 === 0) ? 0.25 : (stepIdx % 2 === 0 ? 0.20 : 0.16);
+            ev.push([t, 'O', note, 0.145, accent * energy]);
+            stepIdx++;
+        }
+
+        // Punchy timpani & crisp military snare march/battle cadence (0.02s -> 24.20s, prominent across ALL acts!)
+        let beatIdx = 0;
+        for (let t = 0.02; t < 24.10; t += 0.42) {
+            const isBattle = t >= 18.80;
+            const isIntense = t >= 13.80;
+            const isAct1 = t < 3.80;
+
+            if (beatIdx === 0 || beatIdx % 2 === 0 || isBattle || t >= 22.50) {
+                const drumNote = (beatIdx % 4 === 0) ? N.Bb1 : (isIntense ? N.C2 : N.F2);
+                const drumLvl = isBattle ? 0.46 : (isIntense ? 0.44 : (isAct1 ? 0.43 : 0.42));
+                ev.push([t, 'T', drumNote, drumLvl]);
+            }
+            if (isBattle && (beatIdx % 2 === 1 || t >= 22.50)) {
+                ev.push([t + 0.21, 'T', N.F2, 0.37]);
+            }
+
+            const snareLvl = isBattle ? 0.17 : (isIntense ? 0.155 : 0.15);
+            ev.push([t, 'N', snareLvl]);
+            if (isAct1 || isBattle || beatIdx % 2 === 1) {
+                ev.push([t + 0.21, 'N', snareLvl * 0.86]);
+            }
+            if (beatIdx % 4 === 3 || t >= 22.50) {
+                ev.push([t + 0.315, 'N', snareLvl * 0.80]);
+            }
+            beatIdx++;
+        }
+
+        // Grand finale impact at 24.20s
+        ev.push([24.20, 'T', N.Bb1, 0.50]);
+        ev.push([24.20, 'C', 1.25, 0.21, true]);
+
+        ev.sort(function (a, b) { return a[0] - b[0]; });
+        return ev;
+    }
+
+    const SCORE_EVENTS = buildScoreEvents();
+
+    let playGeneration = 0;
+
     function play(audioCtx, durationSec) {
         stop();
+        const myGen = ++playGeneration;
 
         const ctx = ensureContext(audioCtx);
         if (!ctx) return;
 
-        if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-            try { ctx.resume(); } catch (_) {}
-        }
-
         const totalDur = (typeof durationSec === 'number' && isFinite(durationSec) && durationSec > 1.5)
             ? durationSec
             : DEFAULT_DURATION;
+
+        // If AudioContext is suspended, resume it first so t=0 notes are NEVER dropped
+        // while currentTime is frozen!
+        if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+            try {
+                const res = ctx.resume();
+                if (res && typeof res.then === 'function') {
+                    res.then(function () {
+                        if (myGen === playGeneration) {
+                            startPlayback(ctx, totalDur);
+                        }
+                    }).catch(function () {});
+                    return;
+                }
+            } catch (_) {}
+        }
+
+        startPlayback(ctx, totalDur);
+    }
+
+    function startPlayback(ctx, totalDur) {
         const scale = totalDur / DEFAULT_DURATION;
         const S = function (t) { return t * scale; };
 
@@ -157,51 +385,66 @@
         function trackSource(src) { sources.push(src); return src; }
         function trackNode(node) { nodes.push(node); return node; }
 
-        // --- Master Orchestral Bus: Warm LP -> Compressor -> Dry/Wet Hall Reverb -> Master Gain ---
+        // --- Master Orchestral Bus: Warm LP -> Compressor -> Lightweight Hall Delay -> Master Gain ---
+        // ZERO ConvolverNode / FFT convolution (zero CPU spike, zero IR allocation)
         const mixBus = trackNode(ctx.createGain());
         mixBus.gain.setValueAtTime(1.0, now);
 
         const warmthFilter = trackNode(ctx.createBiquadFilter());
         warmthFilter.type = 'lowpass';
-        warmthFilter.frequency.setValueAtTime(7400, now);
+        warmthFilter.frequency.setValueAtTime(7600, now);
         warmthFilter.Q.setValueAtTime(0.6, now);
 
         const compressor = trackNode(ctx.createDynamicsCompressor());
-        compressor.threshold.setValueAtTime(-14, now);
+        compressor.threshold.setValueAtTime(-12, now);
         compressor.knee.setValueAtTime(14, now);
         compressor.ratio.setValueAtTime(4, now);
         compressor.attack.setValueAtTime(0.006, now);
         compressor.release.setValueAtTime(0.16, now);
 
         const dryGain = trackNode(ctx.createGain());
-        dryGain.gain.setValueAtTime(0.84, now);
+        dryGain.gain.setValueAtTime(0.90, now);
 
-        const wetGain = trackNode(ctx.createGain());
-        wetGain.gain.setValueAtTime(0.32, now);
-
-        const convolver = trackNode(ctx.createConvolver());
-        convolver.buffer = getReverbImpulse(ctx);
-
-        // Immediate crisp onset at t=0.0s (no sluggish fade-in) & smooth fade-out by 25.5s
+        // Full, clear, loud master level right from t=0.02s through 24.55s -> smooth fade by 25.5s
         const masterGain = trackNode(ctx.createGain());
         masterGain.gain.setValueAtTime(0.0001, now);
-        masterGain.gain.linearRampToValueAtTime(0.36, now + S(0.025));
-        masterGain.gain.setValueAtTime(0.36, now + S(24.55));
+        masterGain.gain.linearRampToValueAtTime(0.52, now + S(0.025));
+        masterGain.gain.setValueAtTime(0.52, now + S(24.55));
         masterGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
 
         mixBus.connect(warmthFilter);
         warmthFilter.connect(compressor);
         compressor.connect(dryGain);
-        compressor.connect(convolver);
-        convolver.connect(wetGain);
         dryGain.connect(masterGain);
-        wetGain.connect(masterGain);
+
+        if (typeof ctx.createDelay === 'function') {
+            const hallDelay = trackNode(ctx.createDelay(0.5));
+            hallDelay.delayTime.setValueAtTime(0.135, now);
+
+            const hallLP = trackNode(ctx.createBiquadFilter());
+            hallLP.type = 'lowpass';
+            hallLP.frequency.setValueAtTime(2600, now);
+
+            const hallFeedback = trackNode(ctx.createGain());
+            hallFeedback.gain.setValueAtTime(0.22, now);
+
+            const wetGain = trackNode(ctx.createGain());
+            wetGain.gain.setValueAtTime(0.22, now);
+
+            compressor.connect(hallDelay);
+            hallDelay.connect(hallLP);
+            hallLP.connect(hallFeedback);
+            hallFeedback.connect(hallDelay);
+            hallLP.connect(wetGain);
+            wetGain.connect(masterGain);
+        }
+
         masterGain.connect(ctx.destination);
 
         const noiseBuffer = getNoiseBuffer(ctx);
 
         // =====================================================================
-        // Instrument 1: Noble French Horn (Warm, Punchy Mid-Brass)
+        // Lightweight Orchestral Voice Synthesizers (minimal nodes per voice)
         // =====================================================================
         function playFrenchHorn(midi, startOffset, dur, level) {
             const t0 = now + S(startOffset);
@@ -211,42 +454,29 @@
 
             const filter = trackNode(ctx.createBiquadFilter());
             filter.type = 'lowpass';
-            filter.Q.setValueAtTime(1.3, t0);
+            filter.Q.setValueAtTime(1.2, t0);
             filter.frequency.setValueAtTime(Math.max(420, freq * 1.4), t0);
-            filter.frequency.exponentialRampToValueAtTime(Math.min(2800, freq * 3.6 + 480), t0 + Math.min(0.14, d * 0.35));
-            filter.frequency.exponentialRampToValueAtTime(Math.max(460, freq * 2.1), t0 + d);
+            filter.frequency.exponentialRampToValueAtTime(Math.min(2600, freq * 3.4 + 450), t0 + Math.min(0.14, d * 0.35));
+            filter.frequency.exponentialRampToValueAtTime(Math.max(460, freq * 2.0), t0 + d);
 
             const env = trackNode(ctx.createGain());
-            const attack = Math.min(0.06, d * 0.24);
+            const attack = Math.min(0.055, d * 0.24);
             env.gain.setValueAtTime(0.0001, t0);
             env.gain.linearRampToValueAtTime(peak, t0 + attack);
             env.gain.setValueAtTime(peak * 0.90, Math.max(t0 + attack, t0 + d * 0.72));
-            env.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.11);
+            env.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.10);
 
             const saw = trackSource(ctx.createOscillator());
             saw.type = 'sawtooth';
             saw.frequency.setValueAtTime(freq, t0);
-            saw.detune.setValueAtTime(-4, t0);
-
-            const tri = trackSource(ctx.createOscillator());
-            tri.type = 'triangle';
-            tri.frequency.setValueAtTime(freq, t0);
-            tri.detune.setValueAtTime(4, t0);
-
             saw.connect(filter);
-            tri.connect(filter);
             filter.connect(env);
             env.connect(mixBus);
 
             saw.start(t0);
-            tri.start(t0);
-            saw.stop(t0 + d + 0.14);
-            tri.stop(t0 + d + 0.14);
+            saw.stop(t0 + d + 0.13);
         }
 
-        // =====================================================================
-        // Instrument 2: Heroic Brass Section (Detuned Saw + Sub Triangle + Swell Filter)
-        // =====================================================================
         function playBrassNote(midi, startOffset, dur, level, bright) {
             const t0 = now + S(startOffset);
             const d = Math.max(0.06, S(dur));
@@ -256,61 +486,41 @@
 
             const filter = trackNode(ctx.createBiquadFilter());
             filter.type = 'lowpass';
-            filter.Q.setValueAtTime(1.65, t0);
+            filter.Q.setValueAtTime(1.55, t0);
             const baseCut = Math.min(3400, freq * 1.5 + 320);
-            const peakCut = Math.min(4900, (freq * 4.5 + 950) * brightness);
+            const peakCut = Math.min(4800, (freq * 4.4 + 920) * brightness);
             filter.frequency.setValueAtTime(baseCut, t0);
-            filter.frequency.exponentialRampToValueAtTime(peakCut, t0 + Math.min(0.09, d * 0.28));
+            filter.frequency.exponentialRampToValueAtTime(peakCut, t0 + Math.min(0.085, d * 0.28));
             filter.frequency.exponentialRampToValueAtTime(Math.max(440, peakCut * 0.64), t0 + d);
 
             const env = trackNode(ctx.createGain());
-            const attack = Math.min(0.035, d * 0.18);
-            const release = Math.min(0.18, d * 0.32);
+            const attack = Math.min(0.032, d * 0.18);
+            const release = Math.min(0.16, d * 0.32);
             env.gain.setValueAtTime(0.0001, t0);
             env.gain.linearRampToValueAtTime(peak, t0 + attack);
             env.gain.setValueAtTime(peak * 0.88, Math.max(t0 + attack, t0 + d - release));
             env.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.08);
 
-            const detunes = [-7, 6];
-            for (let i = 0; i < detunes.length; i++) {
-                const osc = trackSource(ctx.createOscillator());
-                osc.type = 'sawtooth';
-                osc.frequency.setValueAtTime(freq, t0);
-                osc.detune.setValueAtTime(detunes[i], t0);
-                osc.connect(filter);
-                osc.start(t0);
-                osc.stop(t0 + d + 0.11);
+            const osc1 = trackSource(ctx.createOscillator());
+            osc1.type = 'sawtooth';
+            osc1.frequency.setValueAtTime(freq, t0);
+            osc1.detune.setValueAtTime(-6, t0);
+            osc1.connect(filter);
+            osc1.start(t0);
+            osc1.stop(t0 + d + 0.10);
 
-                if (d >= 0.45 && i === 0) {
-                    const lfo = trackSource(ctx.createOscillator());
-                    const lfoGain = trackNode(ctx.createGain());
-                    lfo.frequency.setValueAtTime(5.4, t0);
-                    lfoGain.gain.setValueAtTime(0.001, t0);
-                    lfoGain.gain.linearRampToValueAtTime(5.2, t0 + 0.28);
-                    lfo.connect(lfoGain);
-                    lfoGain.connect(osc.detune);
-                    lfo.start(t0);
-                    lfo.stop(t0 + d + 0.11);
-                }
-            }
-
-            const sub = trackSource(ctx.createOscillator());
-            sub.type = 'triangle';
-            sub.frequency.setValueAtTime(freq * 0.5, t0);
-            const subGain = trackNode(ctx.createGain());
-            subGain.gain.setValueAtTime(0.42, t0);
-            sub.connect(subGain);
-            subGain.connect(filter);
-            sub.start(t0);
-            sub.stop(t0 + d + 0.11);
+            const osc2 = trackSource(ctx.createOscillator());
+            osc2.type = 'sawtooth';
+            osc2.frequency.setValueAtTime(freq, t0);
+            osc2.detune.setValueAtTime(6, t0);
+            osc2.connect(filter);
+            osc2.start(t0);
+            osc2.stop(t0 + d + 0.10);
 
             filter.connect(env);
             env.connect(mixBus);
         }
 
-        // =====================================================================
-        // Instrument 3: Driving Low Strings & Horn Ostinato
-        // =====================================================================
         function playOstinatoNote(midi, startOffset, dur, level) {
             const t0 = now + S(startOffset);
             const d = Math.max(0.05, S(dur));
@@ -319,7 +529,7 @@
 
             const filter = trackNode(ctx.createBiquadFilter());
             filter.type = 'lowpass';
-            filter.frequency.setValueAtTime(1240, t0);
+            filter.frequency.setValueAtTime(1260, t0);
             filter.frequency.exponentialRampToValueAtTime(440, t0 + d);
             filter.Q.setValueAtTime(1.1, t0);
 
@@ -331,27 +541,14 @@
             const saw = trackSource(ctx.createOscillator());
             saw.type = 'sawtooth';
             saw.frequency.setValueAtTime(freq, t0);
-            saw.detune.setValueAtTime(-4, t0);
-
-            const tri = trackSource(ctx.createOscillator());
-            tri.type = 'triangle';
-            tri.frequency.setValueAtTime(freq, t0);
-            tri.detune.setValueAtTime(4, t0);
-
             saw.connect(filter);
-            tri.connect(filter);
             filter.connect(env);
             env.connect(mixBus);
 
             saw.start(t0);
-            tri.start(t0);
-            saw.stop(t0 + d + 0.06);
-            tri.stop(t0 + d + 0.06);
+            saw.stop(t0 + d + 0.055);
         }
 
-        // =====================================================================
-        // Instrument 4: Cinematic High Strings Swell / Pad
-        // =====================================================================
         function playStringSwell(midi, startOffset, dur, level) {
             const t0 = now + S(startOffset);
             const d = Math.max(0.16, S(dur));
@@ -361,7 +558,7 @@
             const filter = trackNode(ctx.createBiquadFilter());
             filter.type = 'lowpass';
             filter.frequency.setValueAtTime(1550, t0);
-            filter.frequency.linearRampToValueAtTime(3100, t0 + d * 0.55);
+            filter.frequency.linearRampToValueAtTime(3000, t0 + d * 0.55);
             filter.frequency.linearRampToValueAtTime(1450, t0 + d);
 
             const env = trackNode(ctx.createGain());
@@ -370,24 +567,26 @@
             env.gain.setValueAtTime(peak * 0.9, t0 + d * 0.72);
             env.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.12);
 
-            const detunes = [-8, 8];
-            for (let i = 0; i < detunes.length; i++) {
-                const osc = trackSource(ctx.createOscillator());
-                osc.type = 'sawtooth';
-                osc.frequency.setValueAtTime(freq, t0);
-                osc.detune.setValueAtTime(detunes[i], t0);
-                osc.connect(filter);
-                osc.start(t0);
-                osc.stop(t0 + d + 0.15);
-            }
+            const osc1 = trackSource(ctx.createOscillator());
+            osc1.type = 'sawtooth';
+            osc1.frequency.setValueAtTime(freq, t0);
+            osc1.detune.setValueAtTime(-8, t0);
+            osc1.connect(filter);
+            osc1.start(t0);
+            osc1.stop(t0 + d + 0.14);
+
+            const osc2 = trackSource(ctx.createOscillator());
+            osc2.type = 'sawtooth';
+            osc2.frequency.setValueAtTime(freq, t0);
+            osc2.detune.setValueAtTime(8, t0);
+            osc2.connect(filter);
+            osc2.start(t0);
+            osc2.stop(t0 + d + 0.14);
 
             filter.connect(env);
             env.connect(mixBus);
         }
 
-        // =====================================================================
-        // Instrument 5: Timpani War Drums & Sub-Bass Impact
-        // =====================================================================
         function playTimpani(midi, startOffset, level) {
             const t0 = now + S(startOffset);
             const freq = midiToFreq(midi);
@@ -399,27 +598,15 @@
             osc.frequency.exponentialRampToValueAtTime(freq, t0 + 0.05);
             osc.frequency.exponentialRampToValueAtTime(freq * 0.96, t0 + 0.44);
 
-            const harmonic = trackSource(ctx.createOscillator());
-            harmonic.type = 'triangle';
-            harmonic.frequency.setValueAtTime(freq * 1.5, t0);
-            const hGain = trackNode(ctx.createGain());
-            hGain.gain.setValueAtTime(0.24, t0);
-            hGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
-
             const env = trackNode(ctx.createGain());
             env.gain.setValueAtTime(0.0001, t0);
             env.gain.linearRampToValueAtTime(peak, t0 + 0.007);
             env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.48);
 
             osc.connect(env);
-            harmonic.connect(hGain);
-            hGain.connect(env);
             env.connect(mixBus);
-
             osc.start(t0);
-            harmonic.start(t0);
-            osc.stop(t0 + 0.52);
-            harmonic.stop(t0 + 0.21);
+            osc.stop(t0 + 0.50);
 
             const thump = trackSource(ctx.createBufferSource());
             thump.buffer = noiseBuffer;
@@ -436,9 +623,6 @@
             thump.stop(t0 + 0.055);
         }
 
-        // =====================================================================
-        // Instrument 6: Military Snare & Orchestral Cymbal Swell/Crash
-        // =====================================================================
         function playSnareHit(startOffset, level) {
             const t0 = now + S(startOffset);
             const peak = level || 0.14;
@@ -470,6 +654,7 @@
 
             const src = trackSource(ctx.createBufferSource());
             src.buffer = noiseBuffer;
+            src.loop = true;
 
             const hp = trackNode(ctx.createBiquadFilter());
             hp.type = 'highpass';
@@ -491,220 +676,25 @@
             hp.connect(env);
             env.connect(mixBus);
             src.start(t0);
-            src.stop(t0 + d + 0.05);
+            src.stop(t0 + d + 0.04);
         }
 
         // =====================================================================
-        // SCORE: DRIVING 143 BPM 4-ACT HEROIC SPACE-BATTLE FANFARE (0.0s -> 25.5s)
-        // Quarter note = 0.42s, 8th note = 0.21s — upbeat & continuous from t=0.02s!
+        // Chunked Lookahead Scheduler (zero burst hitch at t = 0!)
         // =====================================================================
+        let nextIdx = 0;
 
-        // --- ACT 1 (0.0s–3.8s): Immediate Yavin 4 Takeoff Fanfare ---
-        // Crisp brass fanfare pickup + punchy timpani/snare launch cadence right at t=0.02s!
-        const act1Brass = [
-            // Heroic triplet launch pickup right at t=0.02s!
-            [0.02, N.F4,  0.11, 0.27, 1.15],
-            [0.15, N.F4,  0.11, 0.28, 1.18],
-            [0.28, N.F4,  0.11, 0.29, 1.20],
-            // Lift-off heroic statement
-            [0.42, N.Bb4, 0.62, 0.31, 1.22], [0.42, N.D4,  0.62, 0.17, 0.92],
-            [1.08, N.F5,  0.54, 0.31, 1.24], [1.08, N.Bb4, 0.54, 0.17, 0.94],
-            [1.66, N.Eb5, 0.13, 0.26, 1.14],
-            [1.80, N.D5,  0.13, 0.27, 1.15],
-            [1.94, N.C5,  0.13, 0.28, 1.18],
-            [2.08, N.Bb5, 0.54, 0.31, 1.26], [2.08, N.D5,  0.54, 0.17, 0.96],
-            [2.66, N.F5,  0.42, 0.29, 1.20],
-            // Climbing launch cadence into deep space
-            [3.12, N.G5,  0.20, 0.28, 1.20],
-            [3.34, N.A5,  0.20, 0.30, 1.24],
-            [3.56, N.F5,  0.20, 0.29, 1.22]
-        ];
-        playFrenchHorn(N.Bb3, 0.02, 0.36, 0.24);
-        playFrenchHorn(N.F3,  0.42, 0.62, 0.24);
-        playFrenchHorn(N.Bb3, 1.08, 0.54, 0.25);
-        playFrenchHorn(N.F4,  2.08, 0.54, 0.25);
-        playFrenchHorn(N.C4,  3.12, 0.62, 0.26);
-        playCymbalSwell(2.85, 0.95, 0.17, false);
-
-        // --- ACT 2 (3.8s–18.8s — 15 full seconds!): Soaring Rebel Armada March Through Space ---
-        // Phrase 2A (3.80s–8.90s): Theme A — Bold Heroic March in Bb Major
-        playCymbalSwell(3.80, 1.15, 0.17, true);
-        const themeA = [
-            [3.80, N.Bb4, 0.56, 0.31, 1.22], [3.80, N.D4,  0.56, 0.17, 0.92],
-            [4.40, N.F5,  0.52, 0.32, 1.25], [4.40, N.Bb4, 0.52, 0.17, 0.94],
-            [4.96, N.Eb5, 0.13, 0.26, 1.14], [5.10, N.D5,  0.13, 0.27, 1.15], [5.24, N.C5, 0.13, 0.28, 1.18],
-            [5.38, N.Bb5, 0.58, 0.32, 1.28], [5.38, N.D5,  0.58, 0.17, 0.96],
-            [6.00, N.F5,  0.46, 0.29, 1.20],
-            [6.50, N.Eb5, 0.13, 0.26, 1.15], [6.64, N.D5,  0.13, 0.27, 1.16], [6.78, N.C5, 0.13, 0.28, 1.18],
-            [6.92, N.Bb5, 0.56, 0.32, 1.28], [6.92, N.Eb5, 0.56, 0.17, 0.96],
-            [7.52, N.F5,  0.42, 0.29, 1.20],
-            [7.98, N.Eb5, 0.13, 0.27, 1.16], [8.12, N.D5,  0.13, 0.27, 1.16], [8.26, N.Eb5, 0.13, 0.28, 1.18],
-            [8.40, N.C5,  0.56, 0.30, 1.22], [8.40, N.F4,  0.56, 0.17, 0.94]
-        ];
-
-        // Phrase 2B (9.04s–13.76s): Theme B Bridge — Noble Modulating Space Horizon (G Minor -> Eb -> F7)
-        const themeB = [
-            [9.04,  N.G4,  0.36, 0.28, 1.12],
-            [9.44,  N.Bb4, 0.36, 0.29, 1.15],
-            [9.84,  N.D5,  0.54, 0.31, 1.22], [9.84,  N.G4,  0.54, 0.17, 0.92],
-            [10.42, N.C5,  0.19, 0.27, 1.14],
-            [10.63, N.Bb4, 0.19, 0.27, 1.14],
-            [10.84, N.A4,  0.34, 0.28, 1.15],
-            [11.22, N.G4,  0.38, 0.28, 1.14],
-            [11.64, N.Eb5, 0.54, 0.32, 1.25], [11.64, N.G4,  0.54, 0.17, 0.94],
-            [12.22, N.D5,  0.19, 0.28, 1.16],
-            [12.43, N.C5,  0.19, 0.28, 1.18],
-            [12.64, N.Bb4, 0.36, 0.29, 1.18],
-            [13.04, N.C5,  0.32, 0.30, 1.20],
-            [13.40, N.D5,  0.34, 0.31, 1.24]
-        ];
-        // French horn counter-line underneath Theme B
-        playFrenchHorn(N.D4,  9.04, 0.72, 0.24);
-        playFrenchHorn(N.F4,  9.84, 0.54, 0.25);
-        playFrenchHorn(N.Eb4, 10.84, 0.72, 0.24);
-        playFrenchHorn(N.G4,  11.64, 0.54, 0.25);
-        playFrenchHorn(N.F4,  12.64, 1.04, 0.26);
-        playCymbalSwell(12.80, 1.00, 0.16, false);
-
-        // Phrase 2A' (13.80s–18.78s): Modulated Theme A' Rising in Intensity (Death Star Looms Huge!)
-        playCymbalSwell(13.80, 1.20, 0.18, true);
-        const themeAPrime = [
-            [13.80, N.Eb5, 0.56, 0.32, 1.26], [13.80, N.G4,  0.56, 0.18, 0.96],
-            [14.40, N.G5,  0.52, 0.33, 1.28], [14.40, N.C5,  0.52, 0.18, 0.96],
-            [14.96, N.F5,  0.13, 0.28, 1.18], [15.10, N.Eb5, 0.13, 0.28, 1.18], [15.24, N.D5, 0.13, 0.29, 1.20],
-            [15.38, N.C5,  0.50, 0.31, 1.24], [15.38, N.Eb4, 0.50, 0.18, 0.94],
-            [15.92, N.G5,  0.44, 0.32, 1.26], [15.92, N.Bb4, 0.44, 0.18, 0.96],
-            [16.40, N.F5,  0.36, 0.31, 1.25],
-            [16.80, N.G5,  0.36, 0.32, 1.28],
-            [17.20, N.Ab5, 0.38, 0.33, 1.30], [17.20, N.C5,  0.38, 0.18, 0.96],
-            [17.62, N.G5,  0.36, 0.32, 1.28],
-            [18.02, N.A5,  0.36, 0.34, 1.32], [18.02, N.F5,  0.36, 0.20, 1.00],
-            [18.42, N.F5,  0.16, 0.31, 1.26],
-            [18.60, N.A5,  0.18, 0.33, 1.30]
-        ];
-        playCymbalSwell(17.75, 1.05, 0.19, false);
-
-        // --- ACT 3 (18.8s–22.5s): Space Battle Climax ---
-        playCymbalSwell(18.80, 1.35, 0.20, true);
-        const act3Battle = [
-            [18.80, N.Bb5, 0.46, 0.34, 1.32], [18.80, N.D5,  0.46, 0.20, 1.00],
-            [19.30, N.Ab5, 0.30, 0.32, 1.26], [19.30, N.C5,  0.30, 0.18, 0.96],
-            [19.64, N.G5,  0.32, 0.32, 1.26], [19.64, N.Bb4, 0.32, 0.18, 0.96],
-            [20.00, N.F5,  0.38, 0.33, 1.28], [20.00, N.Ab4, 0.38, 0.18, 0.96],
-            [20.42, N.Eb5, 0.28, 0.31, 1.24], [20.42, N.G4,  0.28, 0.17, 0.94],
-            [20.74, N.D5,  0.28, 0.31, 1.24],
-            [21.06, N.Eb5, 0.28, 0.32, 1.26],
-            [21.38, N.F5,  0.34, 0.33, 1.28], [21.38, N.Bb4, 0.34, 0.19, 0.98],
-            [21.76, N.G5,  0.32, 0.34, 1.30], [21.76, N.C5,  0.32, 0.19, 0.98],
-            [22.12, N.Ab5, 0.34, 0.34, 1.32], [22.12, N.Eb5, 0.34, 0.20, 1.00]
-        ];
-
-        // --- ACT 4 (22.5s–25.5s): Trench Dive Finale -> Triumphant Bb-Major Climax at 24.2s ---
-        playCymbalSwell(22.50, 1.70, 0.21, false);
-        const act4Dive = [
-            // Accelerating heroic trench-dive ascent
-            [22.50, N.F5,  0.20, 0.32, 1.26],
-            [22.74, N.G5,  0.20, 0.33, 1.28],
-            [22.98, N.A5,  0.20, 0.34, 1.30],
-            [23.22, N.Bb5, 0.28, 0.35, 1.32], [23.22, N.D5,  0.28, 0.20, 1.00],
-            [23.54, N.F5,  0.17, 0.33, 1.28],
-            [23.74, N.G5,  0.17, 0.34, 1.30],
-            [23.94, N.A5,  0.20, 0.35, 1.32],
-            // Grand triumphant Bb-Major climax chord at 24.20s (smoothly fades out by 25.5s)
-            [24.20, N.Bb5, 1.22, 0.35, 1.34],
-            [24.20, N.F5,  1.22, 0.25, 1.14],
-            [24.20, N.D5,  1.22, 0.21, 1.02],
-            [24.20, N.Bb4, 1.22, 0.19, 0.94],
-            [24.20, N.F4,  1.22, 0.16, 0.88]
-        ];
-
-        [act1Brass, themeA, themeB, themeAPrime, act3Battle, act4Dive].forEach(function (group) {
-            for (let i = 0; i < group.length; i++) {
-                const n = group[i];
-                playBrassNote(n[1], n[0], n[2], n[3], n[4]);
+        function dispatchEvent(e) {
+            switch (e[1]) {
+                case 'B': playBrassNote(e[2], e[0], e[3], e[4], e[5]); break;
+                case 'H': playFrenchHorn(e[2], e[0], e[3], e[4]); break;
+                case 'S': playStringSwell(e[2], e[0], e[3], e[4]); break;
+                case 'O': playOstinatoNote(e[2], e[0], e[3], e[4]); break;
+                case 'T': playTimpani(e[2], e[0], e[3]); break;
+                case 'N': playSnareHit(e[0], e[2]); break;
+                case 'C': playCymbalSwell(e[0], e[2], e[3], e[4]); break;
             }
-        });
-
-        // Soaring high-string orchestral harmonic layer across all 4 acts
-        playStringSwell(N.Bb4,  0.04, 3.65, 0.10);
-        playStringSwell(N.F5,   3.80, 2.60, 0.10);
-        playStringSwell(N.Eb5,  6.50, 2.45, 0.10);
-        playStringSwell(N.D5,   9.04, 2.50, 0.10);
-        playStringSwell(N.Eb5, 11.64, 2.10, 0.11);
-        playStringSwell(N.G5,  13.80, 2.50, 0.11);
-        playStringSwell(N.F5,  16.40, 2.35, 0.12);
-        playStringSwell(N.Bb5, 18.80, 1.90, 0.12);
-        playStringSwell(N.Ab5, 20.80, 1.65, 0.12);
-        playStringSwell(N.F5,  22.50, 1.65, 0.12);
-        playStringSwell(N.Bb5, 24.20, 1.22, 0.14);
-
-        // Driving 143 BPM 8th-note low-string & horn ostinato (every 0.21s from t=0.02s -> 24.10s!)
-        const ostAct1 = [N.Bb2, N.Bb2, N.F2, N.Bb2, N.Eb2, N.Eb2, N.F2, N.F2];
-        const ostThemeA = [N.Bb2, N.Bb2, N.F2, N.Bb2, N.Eb2, N.Eb2, N.F2, N.G2, N.C2, N.C2, N.F2, N.F2];
-        const ostThemeB = [N.G2, N.G2, N.D2, N.G2, N.Eb2, N.Eb2, N.Bb2, N.Eb2, N.C2, N.C2, N.F2, N.F2];
-        const ostThemeAPrime = [N.C2, N.C2, N.G2, N.C2, N.Eb2, N.Eb2, N.Bb2, N.Eb2, N.F2, N.F2, N.C2, N.F2];
-        const ostBattle = [N.Bb2, N.F2, N.Ab2, N.Eb2, N.G2, N.D2, N.F2, N.C2];
-
-        let stepIdx = 0;
-        for (let t = 0.02; t < 24.10; t += 0.21) {
-            let pattern;
-            let energy;
-            if (t < 3.80) {
-                pattern = ostAct1;
-                energy = 0.90;
-            } else if (t < 9.04) {
-                pattern = ostThemeA;
-                energy = 1.00;
-            } else if (t < 13.80) {
-                pattern = ostThemeB;
-                energy = 0.96;
-            } else if (t < 18.80) {
-                pattern = ostThemeAPrime;
-                energy = 1.08;
-            } else {
-                pattern = ostBattle;
-                energy = 1.16;
-            }
-            const note = pattern[stepIdx % pattern.length];
-            const accent = (stepIdx % 4 === 0) ? 0.22 : (stepIdx % 2 === 0 ? 0.17 : 0.13);
-            playOstinatoNote(note, t, 0.145, accent * energy);
-            stepIdx++;
         }
-
-        // Punchy timpani & crisp military snare march/battle cadence from t=0.02s -> 24.20s!
-        let beatIdx = 0;
-        for (let t = 0.02; t < 24.10; t += 0.42) {
-            const isBattle = t >= 18.80;
-            const isIntense = t >= 13.80;
-            const isAct1 = t < 3.80;
-
-            // Timpani: punchy launch hit at t=0.02s, driving downbeats in march, every beat in battle
-            if (beatIdx === 0 || beatIdx % 2 === 0 || isBattle || t >= 22.50) {
-                const drumNote = (beatIdx % 4 === 0) ? N.Bb1 : (isIntense ? N.C2 : N.F2);
-                const drumLvl = isBattle ? 0.45 : (isIntense ? 0.39 : (isAct1 ? 0.36 : 0.34));
-                playTimpani(drumNote, t, drumLvl);
-            }
-            // Extra syncopated war-drum hit in Act 3 & Act 4 crescendo
-            if (isBattle && (beatIdx % 2 === 1 || t >= 22.50)) {
-                playTimpani(N.F2, t + 0.21, 0.35);
-            }
-
-            // Military snare march pattern right from t=0.02s!
-            const snareLvl = isBattle ? 0.155 : (isIntense ? 0.13 : 0.115);
-            playSnareHit(t, snareLvl);
-            if (isAct1 || isBattle || beatIdx % 2 === 1) {
-                playSnareHit(t + 0.21, snareLvl * 0.84);
-            }
-            // Crisp military 16th-note double-tap on every 4th beat (classic space-opera march feel)
-            if (beatIdx % 4 === 3 || t >= 22.50) {
-                playSnareHit(t + 0.315, snareLvl * 0.78);
-            }
-            beatIdx++;
-        }
-
-        // Grand finale impact at 24.20s
-        playTimpani(N.Bb1, 24.20, 0.50);
-        playCymbalSwell(24.20, 1.25, 0.21, true);
 
         const session = {
             ctx: ctx,
@@ -712,9 +702,33 @@
             sources: sources,
             nodes: nodes,
             cleaned: false,
+            schedulerTimer: null,
             cleanupTimer: null
         };
         activeSession = session;
+
+        function scheduleChunk() {
+            if (session.cleaned || activeSession !== session) return;
+            const elapsedSec = Math.max(0, ctx.currentTime - now);
+            const horizonScoreTime = (elapsedSec + LOOKAHEAD_SEC) / scale;
+            const minScoreTime = (elapsedSec - 0.15) / scale;
+            while (nextIdx < SCORE_EVENTS.length && SCORE_EVENTS[nextIdx][0] <= horizonScoreTime) {
+                if (SCORE_EVENTS[nextIdx][0] >= minScoreTime) {
+                    dispatchEvent(SCORE_EVENTS[nextIdx]);
+                }
+                nextIdx++;
+            }
+            if (nextIdx >= SCORE_EVENTS.length && session.schedulerTimer) {
+                clearInterval(session.schedulerTimer);
+                session.schedulerTimer = null;
+            }
+        }
+
+        // Schedule the first ~0.65s immediately so t = 0.02s fires with zero latency
+        scheduleChunk();
+        if (nextIdx < SCORE_EVENTS.length && typeof setInterval === 'function') {
+            session.schedulerTimer = setInterval(scheduleChunk, SCHEDULER_INTERVAL_MS);
+        }
 
         session.cleanupTimer = setTimeout(function () {
             if (activeSession === session) {

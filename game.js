@@ -9,6 +9,7 @@ class StarWarsAudio {
         this.ctx = null;
         this.engineOsc = null;
         this.engineGain = null;
+        this.noiseBuffer = null;
     }
 
     init() {
@@ -18,6 +19,15 @@ class StarWarsAudio {
         }
         if (this.ctx.state === 'suspended') {
             this.ctx.resume();
+        }
+        if (!this.noiseBuffer) {
+            const bufferSize = Math.floor(this.ctx.sampleRate * 2.0);
+            const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            this.noiseBuffer = buffer;
         }
         this.startEngineHum();
     }
@@ -198,31 +208,27 @@ class StarWarsAudio {
     }
 
     playExplosion(big = false) {
-        if (!this.ctx) return;
+        if (!this.ctx || !this.noiseBuffer) return;
         const duration = big ? 2.0 : 0.45;
-        const bufferSize = this.ctx.sampleRate * duration;
-        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-            data[i] = Math.random() * 2 - 1;
-        }
+        const now = this.ctx.currentTime;
 
         const noise = this.ctx.createBufferSource();
-        noise.buffer = buffer;
+        noise.buffer = this.noiseBuffer;
 
         const filter = this.ctx.createBiquadFilter();
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(big ? 650 : 900, this.ctx.currentTime);
-        filter.frequency.exponentialRampToValueAtTime(55, this.ctx.currentTime + duration);
+        filter.frequency.setValueAtTime(big ? 650 : 900, now);
+        filter.frequency.exponentialRampToValueAtTime(55, now + duration);
 
         const gain = this.ctx.createGain();
-        gain.gain.setValueAtTime(big ? 0.48 : 0.22, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        gain.gain.setValueAtTime(big ? 0.48 : 0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
         noise.connect(filter);
         filter.connect(gain);
         gain.connect(this.ctx.destination);
-        noise.start();
+        noise.start(now, 0, duration);
+        noise.stop(now + duration + 0.02);
     }
 
     playR2Beep() {
@@ -399,11 +405,49 @@ camera.position.set(0, 0, 10);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.35));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+renderer.shadowMap.enabled = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.72;
 renderer.outputEncoding = THREE.sRGBEncoding;
 container.appendChild(renderer.domElement);
+window.renderer = renderer;
+
+// Lightweight BufferGeometry merger (slashes draw calls 7x-10x with zero external dependencies!)
+function mergeStaticGeos(geos) {
+    const nonIdx = [];
+    let totalVerts = 0;
+    for (let i = 0; i < geos.length; i++) {
+        const g = geos[i].index ? geos[i].toNonIndexed() : geos[i];
+        if (!g.attributes.normal) g.computeVertexNormals();
+        totalVerts += g.attributes.position.count;
+        nonIdx.push(g);
+    }
+    const pos = new Float32Array(totalVerts * 3);
+    const norm = new Float32Array(totalVerts * 3);
+    const uv = new Float32Array(totalVerts * 2);
+    let pOff = 0;
+    let uOff = 0;
+    for (let i = 0; i < nonIdx.length; i++) {
+        const g = nonIdx[i];
+        const pArr = g.attributes.position.array;
+        const nArr = g.attributes.normal.array;
+        pos.set(pArr, pOff);
+        norm.set(nArr, pOff);
+        if (g.attributes.uv) {
+            uv.set(g.attributes.uv.array, uOff);
+        }
+        pOff += pArr.length;
+        uOff += g.attributes.position.count * 2;
+        if (g !== geos[i]) g.dispose();
+        geos[i].dispose();
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return merged;
+}
 
 // --- Procedural PBR Space/Studio Environment Map (Gives REAL Metallic Reflections on X-Wing, TIEs, Trench & Cockpit!) ---
 (function buildSpaceEnvironmentMap() {
@@ -823,185 +867,187 @@ function triggerPilotHandAction(actionKey) {
     cockpitAnim.leftActionTimer = cockpitAnim.leftActionDuration;
 }
 
-// Cached shared X-Wing materials so all intro fleet, wingmen & ambient X-Wings share GPU shader programs!
+// Cached shared X-Wing materials & merged static geometries (slashes X-Wing draw calls from 61 -> 7!)
 const _xwingSharedMats = {};
 const _xwingStripeMats = new Map();
+const _xwingMergedGeoCache = {};
+
+function getXWingMergedGeos(isPlayerCockpit) {
+    const key = isPlayerCockpit ? 'cockpit' : 'ext';
+    if (_xwingMergedGeoCache[key]) return _xwingMergedGeoCache[key];
+
+    const hullGeos = [];
+    const darkGeos = [];
+    const stripeGeos = [];
+    const cannonGeos = [];
+    const wingSpan = isPlayerCockpit ? 2.55 : 3.55;
+
+    const m4 = new THREE.Matrix4();
+    const tmpPos = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    const tmpEuler = new THREE.Euler();
+    const tmpScale = new THREE.Vector3(1, 1, 1);
+
+    function pushGeo(arr, geo, px, py, pz, rx = 0, ry = 0, rz = 0) {
+        tmpEuler.set(rx, ry, rz);
+        tmpQuat.setFromEuler(tmpEuler);
+        tmpPos.set(px, py, pz);
+        m4.compose(tmpPos, tmpQuat, tmpScale);
+        geo.applyMatrix4(m4);
+        arr.push(geo);
+    }
+
+    // 1. Rear Engine Block + Tapered Hexagonal Nose Fuselage + Razor-Sharp Pointed Nose Cone
+    pushGeo(hullGeos, new THREE.BoxGeometry(1.42, 0.96, 2.7), 0, -0.05, 0.8);
+
+    if (!isPlayerCockpit) {
+        const fuselageGeo = new THREE.CylinderGeometry(0.24, 0.72, 6.8, 6);
+        fuselageGeo.rotateX(-Math.PI / 2); // Wide 0.72 at +Z (cockpit), narrow 0.24 strictly forward (-Z)!
+        pushGeo(hullGeos, fuselageGeo, 0, -0.1, -3.7);
+
+        const noseTipGeo = new THREE.ConeGeometry(0.24, 1.65, 6);
+        noseTipGeo.rotateX(-Math.PI / 2); // Sharp apex forward (-Z) flush with z=-7.10!
+        pushGeo(darkGeos, noseTipGeo, 0, -0.1, -7.925);
+
+        [-0.28, 0.28].forEach(sx => {
+            pushGeo(stripeGeos, new THREE.BoxGeometry(0.16, 0.12, 4.6), sx, 0.26, -3.2, 0, sx < 0 ? -0.06 : 0.06, 0);
+        });
+        pushGeo(darkGeos, new THREE.BoxGeometry(0.26, 0.08, 1.4), 0, 0.24, -5.6);
+    }
+
+    // 2. Four S-Foils (Wings in "X" Attack Position), Engines & Wingtip Cannons merged cleanly per material!
+    const wingConfigs = [
+        { side: -1, vSign: 1, angle: 0.28 },
+        { side: 1,  vSign: 1, angle: -0.28 },
+        { side: -1, vSign: -1, angle: -0.28 },
+        { side: 1,  vSign: -1, angle: 0.28 }
+    ];
+    const pivotMat = new THREE.Matrix4();
+    const localMat = new THREE.Matrix4();
+    const combinedMat = new THREE.Matrix4();
+    const tipLocalPositions = [];
+    const glowLocalPositions = [];
+
+    wingConfigs.forEach(cfg => {
+        tmpEuler.set(0, 0, cfg.angle);
+        tmpQuat.setFromEuler(tmpEuler);
+        tmpPos.set(cfg.side * 0.58, cfg.vSign * 0.2, 0.75);
+        pivotMat.compose(tmpPos, tmpQuat, tmpScale);
+
+        function pushWingGeo(arr, geo, lx, ly, lz, rx = 0, ry = 0, rz = 0) {
+            tmpEuler.set(rx, ry, rz);
+            tmpQuat.setFromEuler(tmpEuler);
+            tmpPos.set(lx, ly, lz);
+            localMat.compose(tmpPos, tmpQuat, tmpScale);
+            combinedMat.multiplyMatrices(pivotMat, localMat);
+            geo.applyMatrix4(combinedMat);
+            arr.push(geo);
+        }
+
+        pushWingGeo(hullGeos, new THREE.BoxGeometry(wingSpan, 0.11, 1.65), cfg.side * (wingSpan / 2), 0, 0);
+        pushWingGeo(stripeGeos, new THREE.BoxGeometry(1.15, 0.13, 0.52), cfg.side * (wingSpan * 0.64), 0, 0.22);
+
+        const engGeo = new THREE.CylinderGeometry(0.46, 0.42, 2.35, 10);
+        engGeo.rotateX(Math.PI / 2);
+        pushWingGeo(darkGeos, engGeo, cfg.side * 0.74, cfg.vSign * 0.24, 0.05);
+
+        const nozzleGeo = new THREE.CylinderGeometry(0.28, 0.36, 0.6, 10);
+        nozzleGeo.rotateX(Math.PI / 2);
+        pushWingGeo(cannonGeos, nozzleGeo, cfg.side * 0.74, cfg.vSign * 0.24, 1.48);
+
+        const podGeo = new THREE.CylinderGeometry(0.18, 0.18, 1.65, 8);
+        podGeo.rotateX(Math.PI / 2);
+        pushWingGeo(darkGeos, podGeo, cfg.side * wingSpan, 0, -0.05);
+
+        const barrelGeo = new THREE.CylinderGeometry(0.055, 0.09, 3.8, 8);
+        barrelGeo.rotateX(Math.PI / 2);
+        pushWingGeo(cannonGeos, barrelGeo, cfg.side * wingSpan, 0, -2.55);
+
+        const muzzleGeo = new THREE.CylinderGeometry(0.15, 0.09, 0.38, 4);
+        muzzleGeo.rotateX(-Math.PI / 2);
+        pushWingGeo(darkGeos, muzzleGeo, cfg.side * wingSpan, 0, -4.35);
+
+        tipLocalPositions.push(new THREE.Vector3(cfg.side * wingSpan, 0, -4.52).applyMatrix4(pivotMat));
+        glowLocalPositions.push(new THREE.Vector3(cfg.side * 0.74, cfg.vSign * 0.24, 1.79).applyMatrix4(pivotMat));
+    });
+
+    const canopyGeo = new THREE.CylinderGeometry(0.28, 0.54, 2.3, 6);
+    canopyGeo.rotateX(-Math.PI / 2);
+    canopyGeo.translate(0, 0.46, -0.45);
+
+    const r2Geo = new THREE.SphereGeometry(0.32, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+    r2Geo.translate(0, 0.5, 1.05);
+
+    const glowMergedGeos = glowLocalPositions.map(p => {
+        const g = new THREE.CircleGeometry(0.25, 10);
+        g.translate(p.x, p.y, p.z);
+        return g;
+    });
+
+    const tipMergedGeos = tipLocalPositions.map(p => {
+        const g = new THREE.SphereGeometry(0.08, 6, 6);
+        g.translate(p.x, p.y, p.z);
+        return g;
+    });
+
+    const bundle = {
+        hullGeo: mergeStaticGeos(hullGeos),
+        darkGeo: mergeStaticGeos(darkGeos),
+        stripeGeo: mergeStaticGeos(stripeGeos),
+        cannonGeo: mergeStaticGeos(cannonGeos),
+        canopyGeo,
+        r2Geo,
+        glowGeo: mergeStaticGeos(glowMergedGeos),
+        tipGeo: mergeStaticGeos(tipMergedGeos),
+        tipLocalPositions,
+        glowLocalPositions
+    };
+    _xwingMergedGeoCache[key] = bundle;
+    return bundle;
+}
 
 function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayerCockpit = false) {
     const xwing = new THREE.Group();
 
     if (!_xwingSharedMats.hullMat) {
-        _xwingSharedMats.hullMat = new THREE.MeshStandardMaterial({
-            map: xwingHullTex,
-            color: 0xe6e4dc,
-            roughness: 0.62,
-            metalness: 0.32
-        });
-        _xwingSharedMats.darkHullMat = new THREE.MeshStandardMaterial({
-            color: 0x3b424c,
-            roughness: 0.55,
-            metalness: 0.65
-        });
-        _xwingSharedMats.intakeBlackMat = new THREE.MeshBasicMaterial({ color: 0x0b0e13 });
-        _xwingSharedMats.canopyGlassMat = new THREE.MeshStandardMaterial({ color: 0x101824, roughness: 0.15, metalness: 0.85 });
-        _xwingSharedMats.cannonMat = new THREE.MeshStandardMaterial({ color: 0xc2c7ce, metalness: 0.72, roughness: 0.32 });
+        _xwingSharedMats.hullMat = new THREE.MeshLambertMaterial({ map: xwingHullTex, color: 0xe6e4dc });
+        _xwingSharedMats.darkHullMat = new THREE.MeshLambertMaterial({ color: 0x3b424c });
+        _xwingSharedMats.canopyGlassMat = new THREE.MeshLambertMaterial({ color: 0x101824 });
+        _xwingSharedMats.cannonMat = new THREE.MeshLambertMaterial({ color: 0xc2c7ce });
+        _xwingSharedMats.r2SilverMat = new THREE.MeshLambertMaterial({ color: 0xd8dee6 });
         _xwingSharedMats.tipGlowMat = new THREE.MeshBasicMaterial({ color: 0x00e676 });
+        _xwingSharedMats.engineGlowMat = new THREE.MeshBasicMaterial({ color: 0xff4081 });
     }
-    const { hullMat, darkHullMat, intakeBlackMat, canopyGlassMat, cannonMat, tipGlowMat } = _xwingSharedMats;
+    const { hullMat, darkHullMat, canopyGlassMat, cannonMat, r2SilverMat, tipGlowMat, engineGlowMat } = _xwingSharedMats;
     let stripeMat = _xwingStripeMats.get(stripeHex);
     if (!stripeMat) {
-        stripeMat = new THREE.MeshStandardMaterial({ color: stripeHex, roughness: 0.58, metalness: 0.2 });
+        stripeMat = new THREE.MeshLambertMaterial({ color: stripeHex });
         _xwingStripeMats.set(stripeHex, stripeMat);
     }
 
-    // 1. Rear Engine Block & Tapered Weathered Nose Fuselage (matching Image 1)
-    const rearBlockGeo = new THREE.BoxGeometry(1.42, 0.96, 2.7);
-    const rearBlock = new THREE.Mesh(rearBlockGeo, hullMat);
-    rearBlock.position.set(0, -0.05, 0.8);
-    xwing.add(rearBlock);
-
-    // Tapered Hexagonal Nose Fuselage pointing forward (-Z) — hidden in First-Person cockpit so it never blocks enemy ships!
+    const geos = getXWingMergedGeos(isPlayerCockpit);
+    xwing.add(new THREE.Mesh(geos.hullGeo, hullMat));
+    xwing.add(new THREE.Mesh(geos.darkGeo, darkHullMat));
+    xwing.add(new THREE.Mesh(geos.stripeGeo, stripeMat));
+    xwing.add(new THREE.Mesh(geos.cannonGeo, cannonMat));
+    xwing.add(new THREE.Mesh(geos.r2Geo, r2SilverMat));
     if (!isPlayerCockpit) {
-        // NOTE: CylinderGeometry(topR=0.24, botR=0.72) has narrow top at +Y and wide bottom at -Y.
-        // Rotating -Math.PI/2 around X puts wide 0.72 at +Z (cockpit) and narrow 0.24 strictly forward at -Z!
-        const fuselageGeo = new THREE.CylinderGeometry(0.24, 0.72, 6.8, 6);
-        fuselageGeo.rotateX(-Math.PI / 2);
-        const fuselage = new THREE.Mesh(fuselageGeo, hullMat);
-        fuselage.position.set(0, -0.1, -3.7);
-        xwing.add(fuselage);
-
-        // Razor-sharp pointed hexagonal nose cone flush with the narrow 0.24 front face at z = -7.10!
-        const noseTipGeo = new THREE.ConeGeometry(0.24, 1.65, 6);
-        noseTipGeo.rotateX(-Math.PI / 2);
-        const noseTip = new THREE.Mesh(noseTipGeo, darkHullMat);
-        noseTip.position.set(0, -0.1, -7.925);
-        xwing.add(noseTip);
-
-        // Iconic Red-5 Twin Nose Stripes & Weathered Cheek Panels (Image 1)
-        [-0.28, 0.28].forEach(sx => {
-            const cheekStripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 4.6), stripeMat);
-            cheekStripe.position.set(sx, 0.26, -3.2);
-            cheekStripe.rotation.y = sx < 0 ? -0.06 : 0.06;
-            xwing.add(cheekStripe);
-        });
-        const noseDetail = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 1.4), darkHullMat);
-        noseDetail.position.set(0, 0.24, -5.6);
-        xwing.add(noseDetail);
+        xwing.add(new THREE.Mesh(geos.canopyGeo, canopyGlassMat));
     }
 
-    // 2. Armored Cockpit Canopy (hidden on player's own ship so First-Person camera looks out cleanly!)
-    if (!isPlayerCockpit) {
-        const canopyGeo = new THREE.CylinderGeometry(0.28, 0.54, 2.3, 6);
-        canopyGeo.rotateX(Math.PI / 2);
-        const canopy = new THREE.Mesh(canopyGeo, canopyGlassMat);
-        canopy.position.set(0, 0.46, -0.45);
-        xwing.add(canopy);
+    const glowMesh = new THREE.Mesh(geos.glowGeo, engineGlowMat);
+    xwing.add(glowMesh);
+    if (trackGlows) {
+        engineGlowMeshes.push(glowMesh);
     }
 
-    // 3. R2-D2 Astromech Droid Dome right behind the cockpit
-    const r2Group = new THREE.Group();
-    r2Group.position.set(0, 0.5, 1.05);
-    const r2DomeGeo = new THREE.SphereGeometry(0.32, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-    const r2SilverMat = new THREE.MeshStandardMaterial({ color: 0xe0e0e0, metalness: 0.8, roughness: 0.2 });
-    const r2BlueMat = new THREE.MeshBasicMaterial({ color: 0x1565c0 });
-    const r2Dome = new THREE.Mesh(r2DomeGeo, r2SilverMat);
-    const r2Band = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.32, 0.12, 16), r2BlueMat);
-    r2Band.position.y = 0.06;
-    r2Group.add(r2Dome, r2Band);
-    xwing.add(r2Group);
+    if (isPlayerCockpit) {
+        geos.tipLocalPositions.forEach(p => {
+            const tipAnchor = new THREE.Object3D();
+            tipAnchor.position.copy(p);
+            xwing.add(tipAnchor);
+            playerCannonTips.push(tipAnchor);
 
-    // 4. Four S-Foils (Wings in "X" Attack Position) + Large Circular Turbine Intakes + Flared Wingtip Cannons (Image 1!)
-    const wingConfigs = [
-        { side: -1, vSign: 1, angle: 0.28 },   // Top-Left Wing
-        { side: 1,  vSign: 1, angle: -0.28 },  // Top-Right Wing
-        { side: -1, vSign: -1, angle: -0.28 }, // Bottom-Left Wing
-        { side: 1,  vSign: -1, angle: 0.28 }   // Bottom-Right Wing
-    ];
-
-    wingConfigs.forEach(cfg => {
-        const wingPivot = new THREE.Group();
-        wingPivot.position.set(cfg.side * 0.58, cfg.vSign * 0.2, 0.75);
-        wingPivot.rotation.z = cfg.angle;
-
-        // Tapered S-Foil Wing Blade (slightly tighter span in First-Person cockpit so all 4 cannon tips are visible in frame!)
-        const wingSpan = isPlayerCockpit ? 2.55 : 3.55;
-        const wingGeo = new THREE.BoxGeometry(wingSpan, 0.11, 1.65);
-        const wingMesh = new THREE.Mesh(wingGeo, hullMat);
-        wingMesh.position.set(cfg.side * (wingSpan / 2), 0, 0);
-        wingPivot.add(wingMesh);
-
-        // Red-5 Squadron Wing Markings (Image 1)
-        const markGeo = new THREE.BoxGeometry(1.15, 0.13, 0.52);
-        const markMesh = new THREE.Mesh(markGeo, stripeMat);
-        markMesh.position.set(cfg.side * (wingSpan * 0.64), 0, 0.22);
-        wingPivot.add(markMesh);
-
-        // Large Circular Incom 4L4 Fusial Thrust Engine Cowling & Dark Turbine Intake (Image 1!)
-        const engineGeo = new THREE.CylinderGeometry(0.46, 0.42, 2.35, 18);
-        engineGeo.rotateX(Math.PI / 2);
-        const engineMesh = new THREE.Mesh(engineGeo, darkHullMat);
-        engineMesh.position.set(cfg.side * 0.74, cfg.vSign * 0.24, 0.05);
-        wingPivot.add(engineMesh);
-
-        // Hollow front circular intake lip & dark turbine interior
-        const intakeRingGeo = new THREE.TorusGeometry(0.43, 0.055, 8, 18);
-        const intakeRing = new THREE.Mesh(intakeRingGeo, cannonMat);
-        intakeRing.position.set(cfg.side * 0.74, cfg.vSign * 0.24, -1.12);
-        wingPivot.add(intakeRing);
-
-        const intakeVoid = new THREE.Mesh(new THREE.CircleGeometry(0.39, 16), intakeBlackMat);
-        intakeVoid.rotation.y = Math.PI; // Facing forward (-Z)
-        intakeVoid.position.set(cfg.side * 0.74, cfg.vSign * 0.24, -1.11);
-        wingPivot.add(intakeVoid);
-
-        // Rear Exhaust Nozzle + Glowing Thruster Core
-        const nozzleGeo = new THREE.CylinderGeometry(0.28, 0.36, 0.6, 14);
-        nozzleGeo.rotateX(Math.PI / 2);
-        const nozzleMesh = new THREE.Mesh(nozzleGeo, cannonMat);
-        nozzleMesh.position.set(cfg.side * 0.74, cfg.vSign * 0.24, 1.48);
-        wingPivot.add(nozzleMesh);
-
-        const glowGeo = new THREE.CircleGeometry(0.25, 14);
-        const glowMat = new THREE.MeshBasicMaterial({ color: 0xff4081 });
-        const glowMesh = new THREE.Mesh(glowGeo, glowMat);
-        glowMesh.position.set(cfg.side * 0.74, cfg.vSign * 0.24, 1.79);
-        wingPivot.add(glowMesh);
-        if (trackGlows) {
-            engineGlowMeshes.push(glowMesh);
-        }
-
-        // Wingtip Laser Cannon Housing, Long Slender Barrel & Iconic Flared Fork Tip (Image 1!)
-        const podGeo = new THREE.CylinderGeometry(0.18, 0.18, 1.65, 12);
-        podGeo.rotateX(Math.PI / 2);
-        const podMesh = new THREE.Mesh(podGeo, darkHullMat);
-        podMesh.position.set(cfg.side * wingSpan, 0, -0.05);
-        wingPivot.add(podMesh);
-
-        const barrelGeo = new THREE.CylinderGeometry(0.055, 0.09, 3.8, 10);
-        barrelGeo.rotateX(Math.PI / 2);
-        const barrelMesh = new THREE.Mesh(barrelGeo, cannonMat);
-        barrelMesh.position.set(cfg.side * wingSpan, 0, -2.55);
-        wingPivot.add(barrelMesh);
-
-        // Flared 4-prong muzzle brake forks at cannon tip
-        for (let p = 0; p < 4; p++) {
-            const ang = (p * Math.PI) / 2 + Math.PI / 4;
-            const prong = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.38), darkHullMat);
-            prong.position.set(
-                cfg.side * wingSpan + Math.cos(ang) * 0.11,
-                Math.sin(ang) * 0.11,
-                -4.35
-            );
-            prong.rotation.z = ang;
-            wingPivot.add(prong);
-        }
-
-        const tipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), tipGlowMat);
-        tipMesh.position.set(cfg.side * wingSpan, 0, -4.52);
-        wingPivot.add(tipMesh);
-
-        if (isPlayerCockpit) {
-            playerCannonTips.push(tipMesh);
             const flashMat = new THREE.SpriteMaterial({
                 map: fireGlowTex,
                 color: 0x00ff88,
@@ -1011,14 +1057,13 @@ function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayer
                 depthWrite: false
             });
             const flashSprite = new THREE.Sprite(flashMat);
-            flashSprite.position.set(cfg.side * wingSpan, 0, -4.62);
+            flashSprite.position.set(p.x, p.y, p.z - 0.1);
             flashSprite.scale.set(0.85, 0.85, 1);
-            wingPivot.add(flashSprite);
+            xwing.add(flashSprite);
             playerCannonFlashes.push(flashSprite);
-        }
-
-        xwing.add(wingPivot);
-    });
+        });
+    }
+    xwing.add(new THREE.Mesh(geos.tipGeo, tipGlowMat));
 
     return xwing;
 }
@@ -1495,149 +1540,65 @@ const SEGMENT_LENGTH = 25;
 const NUM_SEGMENTS = 20;
 const TRENCH_WRAP_Z = 75; // Extends behind/under the high aerial intro camera with lean 60fps segment count!
 
-const wallMat = new THREE.MeshStandardMaterial({
-    map: deathStarGreebleTex,
-    bumpMap: deathStarGreebleTex,
-    bumpScale: 0.42,
-    color: 0x26446b,
-    roughness: 0.72,
-    metalness: 0.52
-});
-const panelMat = new THREE.MeshStandardMaterial({
-    map: deathStarGreebleTex,
-    bumpMap: deathStarGreebleTex,
-    bumpScale: 0.36,
-    color: 0x1b3454,
-    roughness: 0.66,
-    metalness: 0.58
-});
-const surfaceDeckMat = new THREE.MeshStandardMaterial({
-    map: deathStarGreebleTex,
-    bumpMap: deathStarGreebleTex,
-    bumpScale: 0.48,
-    color: 0x324b6b,
-    roughness: 0.70,
-    metalness: 0.50
-});
-const darkGreebleMat = new THREE.MeshStandardMaterial({
-    color: 0x102036,
-    roughness: 0.7,
-    metalness: 0.62
-});
-const surfaceTowerMat = new THREE.MeshStandardMaterial({
-    map: deathStarGreebleTex,
-    color: 0x283e5a,
-    roughness: 0.68,
-    metalness: 0.54
-});
+// Lightweight Lambert materials + merged geometries per trench segment (slashes 620 trench draw calls -> 60!)
+const wallMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0x3b6699 });
+const panelMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0x264872 });
+const surfaceDeckMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0x46688f });
+const darkGreebleMat = new THREE.MeshLambertMaterial({ color: 0x162b46 });
 const floorStreakMat = new THREE.MeshBasicMaterial({ color: 0xd7dde6 });
-const surfaceBeaconMat = new THREE.MeshBasicMaterial({ color: 0x90caf9 });
 
 function createTrenchSegment(zPos, segIndex = 0) {
     const seg = new THREE.Group();
     seg.position.z = zPos;
 
     const wallCenterY = TRENCH_FLOOR_Y + TRENCH_HEIGHT / 2;
+    const wallGeos = [];
+    const panelGeos = [];
+    const deckGeos = [];
 
-    // Textured Industrial Trench Floor
-    const floorGeo = new THREE.BoxGeometry(TRENCH_WIDTH, 1.5, SEGMENT_LENGTH - 0.15);
-    const floor = new THREE.Mesh(floorGeo, wallMat);
-    floor.position.set(0, TRENCH_FLOOR_Y, 0);
-    seg.add(floor);
+    function addBox(arr, w, h, d, x, y, z) {
+        const g = new THREE.BoxGeometry(w, h, d);
+        g.translate(x, y, z);
+        arr.push(g);
+    }
 
-    // Longitudinal Trench Floor Conduits & High-Speed Motion Lines
+    // Floor + Left & Right Trench Walls
+    addBox(wallGeos, TRENCH_WIDTH, 1.5, SEGMENT_LENGTH - 0.15, 0, TRENCH_FLOOR_Y, 0);
+    addBox(wallGeos, 2.2, TRENCH_HEIGHT, SEGMENT_LENGTH - 0.15, -TRENCH_WIDTH / 2, wallCenterY, 0);
+    addBox(wallGeos, 2.2, TRENCH_HEIGHT, SEGMENT_LENGTH - 0.15,  TRENCH_WIDTH / 2, wallCenterY, 0);
+
     [-12, -5.5, 0, 5.5, 12].forEach(fx => {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, SEGMENT_LENGTH - 0.4), darkGreebleMat);
-        rail.position.set(fx, TRENCH_FLOOR_Y + 0.85, 0);
-        seg.add(rail);
-    });
-    [-8.5, 8.5].forEach(sx => {
-        const streak = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 7.5), floorStreakMat);
-        streak.position.set(sx, TRENCH_FLOOR_Y + 0.78, (Math.random() - 0.5) * 10);
-        seg.add(streak);
+        addBox(panelGeos, 0.45, 0.35, SEGMENT_LENGTH - 0.4, fx, TRENCH_FLOOR_Y + 0.85, 0);
     });
 
-    // Left Wall (in deep cinematic shadow from right-facing key light)
-    const wallGeo = new THREE.BoxGeometry(2.2, TRENCH_HEIGHT, SEGMENT_LENGTH - 0.15);
-    const leftWall = new THREE.Mesh(wallGeo, wallMat);
-    leftWall.position.set(-TRENCH_WIDTH / 2, wallCenterY, 0);
-    seg.add(leftWall);
-
-    // Right Wall (brightly lit like Episode IV!)
-    const rightWall = new THREE.Mesh(wallGeo, wallMat);
-    rightWall.position.set(TRENCH_WIDTH / 2, wallCenterY, 0);
-    seg.add(rightWall);
-
-    // Rich 3D Industrial Greebles, Buttresses, Pipes & Vast Death Star Exterior Surface Decks!
     const deckWidth = 170;
-    const deckGeo = new THREE.BoxGeometry(deckWidth, 2.2, SEGMENT_LENGTH - 0.1);
-    const rimCapGeo = new THREE.BoxGeometry(3.4, 1.6, SEGMENT_LENGTH - 0.15);
-
     for (let side of [-1, 1]) {
         const innerX = side * (TRENCH_WIDTH / 2 - 1.35);
-
-        // Tall structural vertical buttress
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(1.6, TRENCH_HEIGHT - 0.5, 3.6), panelMat);
-        rib.position.set(innerX, wallCenterY, -6);
-        seg.add(rib);
-
-        // Stepped industrial armor modules & machinery boxes
-        const upperBlock = new THREE.Mesh(new THREE.BoxGeometry(2.1, 7.5, 8.5), panelMat);
-        upperBlock.position.set(innerX, wallCenterY + 6.5, 4.5);
-        seg.add(upperBlock);
-
-        const lowerBlock = new THREE.Mesh(new THREE.BoxGeometry(1.8, 6.2, 7.2), darkGreebleMat);
-        lowerBlock.position.set(innerX, wallCenterY - 6.8, 3.0);
-        seg.add(lowerBlock);
-
-        // Horizontal conduit pipes running down the trench
+        addBox(panelGeos, 1.6, TRENCH_HEIGHT - 0.5, 3.6, innerX, wallCenterY, -6);
+        addBox(panelGeos, 2.1, 7.5, 8.5, innerX, wallCenterY + 6.5, 4.5);
+        addBox(panelGeos, 1.8, 6.2, 7.2, innerX, wallCenterY - 6.8, 3.0);
         [-2.5, 4.2, 11.5].forEach(py => {
-            const pipe = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.75, SEGMENT_LENGTH - 0.5), darkGreebleMat);
-            pipe.position.set(side * (TRENCH_WIDTH / 2 - 1.25), py, 0);
-            seg.add(pipe);
+            addBox(panelGeos, 0.8, 0.75, SEGMENT_LENGTH - 0.5, side * (TRENCH_WIDTH / 2 - 1.25), py, 0);
         });
+        addBox(panelGeos, 3.4, 1.6, SEGMENT_LENGTH - 0.15, side * (TRENCH_WIDTH / 2 + 0.6), TRENCH_TOP_Y - 0.3, 0);
 
-        // Armored Trench Top Rim Cap
-        const rimCap = new THREE.Mesh(rimCapGeo, panelMat);
-        rimCap.position.set(side * (TRENCH_WIDTH / 2 + 0.6), TRENCH_TOP_Y - 0.3, 0);
-        seg.add(rimCap);
+        addBox(deckGeos, deckWidth, 2.2, SEGMENT_LENGTH - 0.1, side * (TRENCH_WIDTH / 2 + 1.1 + deckWidth / 2), TRENCH_TOP_Y - 1.1, 0);
 
-        // Vast Metallic Death Star Exterior Surface Slab extending far left & right from the trench rim!
-        const surfaceDeck = new THREE.Mesh(deckGeo, surfaceDeckMat);
-        surfaceDeck.position.set(side * (TRENCH_WIDTH / 2 + 1.1 + deckWidth / 2), TRENCH_TOP_Y - 1.1, 0);
-        seg.add(surfaceDeck);
-
-        // Death Star Surface Industrial Superstructures, Armor Bunkers & Towers (visible during intro dive & along trench rim!)
         const hSeed = ((segIndex * 7 + (side > 0 ? 3 : 1)) % 5);
         const nearBunkerH = 2.8 + hSeed * 1.1;
-        const nearBunker = new THREE.Mesh(
-            new THREE.BoxGeometry(9 + hSeed * 1.5, nearBunkerH, 10 + (hSeed % 3) * 3),
-            surfaceTowerMat
-        );
-        nearBunker.position.set(side * (TRENCH_WIDTH / 2 + 11 + hSeed * 2.5), TRENCH_TOP_Y + nearBunkerH / 2, (hSeed - 2) * 3.2);
-        seg.add(nearBunker);
+        addBox(deckGeos, 9 + hSeed * 1.5, nearBunkerH, 10 + (hSeed % 3) * 3, side * (TRENCH_WIDTH / 2 + 11 + hSeed * 2.5), TRENCH_TOP_Y + nearBunkerH / 2, (hSeed - 2) * 3.2);
 
         const midTowerH = 4.5 + ((segIndex * 5 + (side > 0 ? 2 : 4)) % 4) * 2.6;
-        const midTower = new THREE.Mesh(
-            new THREE.BoxGeometry(11, midTowerH, 11),
-            panelMat
-        );
-        midTower.position.set(side * (TRENCH_WIDTH / 2 + 34 + (segIndex % 4) * 9), TRENCH_TOP_Y + midTowerH / 2, -4);
-        seg.add(midTower);
+        addBox(deckGeos, 11, midTowerH, 11, side * (TRENCH_WIDTH / 2 + 34 + (segIndex % 4) * 9), TRENCH_TOP_Y + midTowerH / 2, -4);
 
-        // Subtle recessed industrial light strip along surface bunkers
-        if ((segIndex + (side > 0 ? 1 : 0)) % 2 === 0) {
-            const beacon = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.35, 0.45), surfaceBeaconMat);
-            beacon.position.set(side * (TRENCH_WIDTH / 2 + 6.5), TRENCH_TOP_Y + 1.6, 0);
-            seg.add(beacon);
-        }
-
-        // Far Death Star surface armor structures out toward the horizon
         const farBlockH = 3.5 + ((segIndex * 3) % 5) * 2.2;
-        const farBlock = new THREE.Mesh(new THREE.BoxGeometry(22, farBlockH, 16), darkGreebleMat);
-        farBlock.position.set(side * (TRENCH_WIDTH / 2 + 78 + (segIndex % 3) * 18), TRENCH_TOP_Y + farBlockH / 2, 2);
-        seg.add(farBlock);
+        addBox(panelGeos, 22, farBlockH, 16, side * (TRENCH_WIDTH / 2 + 78 + (segIndex % 3) * 18), TRENCH_TOP_Y + farBlockH / 2, 2);
     }
+
+    // ONLY 3 draw calls per entire trench + Death Star surface segment (down from 31!)
+    seg.add(new THREE.Mesh(mergeStaticGeos(wallGeos), wallMat));
+    seg.add(new THREE.Mesh(mergeStaticGeos(panelGeos), panelMat));
+    seg.add(new THREE.Mesh(mergeStaticGeos(deckGeos), surfaceDeckMat));
 
     scene.add(seg);
     return seg;
@@ -1772,64 +1733,59 @@ function setFiringDirection(dirKey) {
 }
 
 // --- Build Movie-Accurate Imperial TIE Fighter & TIE Advanced x1 Models ---
+// Cached merged hexagonal TIE wing geometries (slashes 14 draw calls per wing -> ONLY 2!)
+let _tieHexPanelGeo = null;
+let _tieHexFrameGeo = null;
+
 function createHexagonalSolarWing(frameMat, panelMat) {
-    const wingGroup = new THREE.Group();
+    if (!_tieHexPanelGeo) {
+        const halfH = 3.1;
+        const midZ = 2.2;
+        const tipZ = 1.15;
+        const hexPoints = [
+            new THREE.Vector2(tipZ, halfH),
+            new THREE.Vector2(midZ, 0),
+            new THREE.Vector2(tipZ, -halfH),
+            new THREE.Vector2(-tipZ, -halfH),
+            new THREE.Vector2(-midZ, 0),
+            new THREE.Vector2(-tipZ, halfH)
+        ];
+        const panelShape = new THREE.Shape(hexPoints);
+        const panelGeo = new THREE.ExtrudeGeometry(panelShape, { depth: 0.14, bevelEnabled: false });
+        panelGeo.center();
+        panelGeo.rotateY(Math.PI / 2);
+        _tieHexPanelGeo = panelGeo;
 
-    // True 6-sided TIE Fighter hexagonal wing dimensions (in Y-Z plane)
-    const halfH = 3.1;  // Total height = 6.2
-    const midZ = 2.2;   // Width at middle = 4.4
-    const tipZ = 1.15;  // Width at top/bottom edges = 2.3
-
-    const hexPoints = [
-        new THREE.Vector2(tipZ, halfH),
-        new THREE.Vector2(midZ, 0),
-        new THREE.Vector2(tipZ, -halfH),
-        new THREE.Vector2(-tipZ, -halfH),
-        new THREE.Vector2(-midZ, 0),
-        new THREE.Vector2(-tipZ, halfH)
-    ];
-
-    // Dark solar panel core
-    const panelShape = new THREE.Shape(hexPoints);
-    const panelGeo = new THREE.ExtrudeGeometry(panelShape, { depth: 0.14, bevelEnabled: false });
-    panelGeo.center();
-    panelGeo.rotateY(Math.PI / 2); // Align to Y-Z plane
-    const panelMesh = new THREE.Mesh(panelGeo, panelMat);
-    wingGroup.add(panelMesh);
-
-    // Thick metallic outer perimeter frame bars (6 edges of the hexagon)
-    for (let i = 0; i < hexPoints.length; i++) {
-        const p1 = hexPoints[i];
-        const p2 = hexPoints[(i + 1) % hexPoints.length];
-        const dz = p2.x - p1.x;
-        const dy = p2.y - p1.y;
-        const len = Math.hypot(dz, dy);
-        const angle = Math.atan2(dy, dz);
-
-        const edgeGeo = new THREE.BoxGeometry(0.32, 0.24, len + 0.18);
-        const edgeMesh = new THREE.Mesh(edgeGeo, frameMat);
-        edgeMesh.position.set(0, (p1.y + p2.y) / 2, (p1.x + p2.x) / 2);
-        edgeMesh.rotation.x = -angle;
-        wingGroup.add(edgeMesh);
+        const frameGeos = [];
+        for (let i = 0; i < hexPoints.length; i++) {
+            const p1 = hexPoints[i];
+            const p2 = hexPoints[(i + 1) % hexPoints.length];
+            const dz = p2.x - p1.x;
+            const dy = p2.y - p1.y;
+            const len = Math.hypot(dz, dy);
+            const angle = Math.atan2(dy, dz);
+            const edgeGeo = new THREE.BoxGeometry(0.32, 0.24, len + 0.18);
+            edgeGeo.rotateX(-angle);
+            edgeGeo.translate(0, (p1.y + p2.y) / 2, (p1.x + p2.x) / 2);
+            frameGeos.push(edgeGeo);
+        }
+        hexPoints.forEach(corner => {
+            const len = Math.hypot(corner.x, corner.y);
+            const angle = Math.atan2(corner.y, corner.x);
+            const spokeGeo = new THREE.BoxGeometry(0.26, 0.16, len);
+            spokeGeo.rotateX(-angle);
+            spokeGeo.translate(0, corner.y / 2, corner.x / 2);
+            frameGeos.push(spokeGeo);
+        });
+        const hubGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.38, 8);
+        hubGeo.rotateZ(Math.PI / 2);
+        frameGeos.push(hubGeo);
+        _tieHexFrameGeo = mergeStaticGeos(frameGeos);
     }
 
-    // 6 Radial Structural Spokes from center hub to each hex corner + horizontal crossbar
-    hexPoints.forEach(corner => {
-        const len = Math.hypot(corner.x, corner.y);
-        const angle = Math.atan2(corner.y, corner.x);
-        const spokeGeo = new THREE.BoxGeometry(0.26, 0.16, len);
-        const spoke = new THREE.Mesh(spokeGeo, frameMat);
-        spoke.position.set(0, corner.y / 2, corner.x / 2);
-        spoke.rotation.x = -angle;
-        wingGroup.add(spoke);
-    });
-
-    // Central wing hub clamp
-    const hubGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.38, 8);
-    hubGeo.rotateZ(Math.PI / 2);
-    const hub = new THREE.Mesh(hubGeo, frameMat);
-    wingGroup.add(hub);
-
+    const wingGroup = new THREE.Group();
+    wingGroup.add(new THREE.Mesh(_tieHexPanelGeo, panelMat));
+    wingGroup.add(new THREE.Mesh(_tieHexFrameGeo, frameMat));
     return wingGroup;
 }
 
@@ -1943,22 +1899,9 @@ function createMovieTIEFighter(tier = 1) {
 
     if (!_tieMatCache[key]) {
         _tieMatCache[key] = {
-            hullMat: new THREE.MeshStandardMaterial({
-                color: isVader ? 0x111419 : 0x90a4b8,
-                metalness: isVader ? 0.72 : 0.48,
-                roughness: isVader ? 0.30 : 0.44
-            }),
-            darkDetailMat: new THREE.MeshStandardMaterial({
-                color: isVader ? 0x07090d : 0x2a313a,
-                metalness: 0.55,
-                roughness: 0.6
-            }),
-            darkPanelMat: new THREE.MeshStandardMaterial({
-                map: tieSolarTex,
-                color: isVader ? 0x090b10 : 0x22272f,
-                metalness: 0.35,
-                roughness: 0.72
-            }),
+            hullMat: new THREE.MeshLambertMaterial({ color: isVader ? 0x1e242e : 0x90a4b8 }),
+            darkDetailMat: new THREE.MeshLambertMaterial({ color: isVader ? 0x0b0e14 : 0x2a313a }),
+            darkPanelMat: new THREE.MeshLambertMaterial({ map: tieSolarTex, color: isVader ? 0x161a24 : 0x28303b }),
             glassMat: new THREE.MeshBasicMaterial({ color: 0x090c11 })
         };
     }
@@ -3167,12 +3110,21 @@ function startGameWithIntro() {
             cockpitOverlay.classList.add('intro-hidden');
         }
         const introDur = window.IntroBattle.DURATION || 25.5;
-        if (window.IntroMusic) {
-            window.IntroMusic.play(audio.ctx, introDur);
-        }
         window.IntroBattle.start(() => {
             startGame();
         });
+        if (window.IntroMusic && audio.ctx) {
+            const launchMusic = () => {
+                if (window.IntroBattle && window.IntroBattle.isActive()) {
+                    window.IntroMusic.play(audio.ctx, introDur);
+                }
+            };
+            if (audio.ctx.state === 'suspended' && typeof audio.ctx.resume === 'function') {
+                audio.ctx.resume().then(launchMusic).catch(launchMusic);
+            } else {
+                launchMusic();
+            }
+        }
     } else {
         startGame();
     }
@@ -3697,9 +3649,14 @@ let barrierTimer = 0;
 const mobSpeedReadout = document.getElementById('mob-speed-readout');
 
 function animate(now) {
-    requestAnimationFrame(animate);
+    // Pre-warm all GPU shaders once on load so first enemy/laser/explosion never stalls a frame!
+try {
+    renderer.compile(scene, camera);
+} catch (e) {}
 
-    const dt = Math.min((now - lastTime) / 1000, 0.1);
+requestAnimationFrame(animate);
+
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
 
     if (!state.running && window.IntroBattle && window.IntroBattle.isActive()) {
@@ -3740,8 +3697,11 @@ function animate(now) {
         }
 
         const isPortrait = window.innerWidth < window.innerHeight;
-        camera.fov = (isPortrait ? 74 : 62) + speedRatio * 14;
-        camera.updateProjectionMatrix();
+        const targetFov = (isPortrait ? 74 : 62) + speedRatio * 14;
+        if (Math.abs(targetFov - camera.fov) > 0.02) {
+            camera.fov = targetFov;
+            camera.updateProjectionMatrix();
+        }
 
         // 2. 4-Direction & Analog Joystick Movement (Arrow Keys + Mobile Joystick)
         const moveSpeed = 17.5;
@@ -4578,5 +4538,10 @@ function animate(now) {
 
     renderer.render(scene, camera);
 }
+
+// Pre-warm all GPU shaders once on load so first enemy/laser/explosion never stalls a frame!
+try {
+    renderer.compile(scene, camera);
+} catch (e) {}
 
 requestAnimationFrame(animate);

@@ -28,8 +28,8 @@
         return { canvas, ctx, tex };
     }
 
-    // Helper: Faceted beveled canopy strut with brushed-titanium specular rail & machined bolt recesses (#15 + #25)
-    function createFacetedStrut(p1, p2, width, depth, mainMat, railMat, rivetMat) {
+    // Helper: Faceted beveled canopy strut (lean 2-mesh build — zero per-bolt draw call overhead!)
+    function createFacetedStrut(p1, p2, width, depth, mainMat, railMat) {
         const strut = new THREE.Group();
         const dir = new THREE.Vector3().subVectors(p2, p1);
         const len = dir.length();
@@ -38,32 +38,30 @@
         strut.position.copy(mid);
         strut.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
 
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(width, len, depth), mainMat);
-        strut.add(beam);
+        strut.add(new THREE.Mesh(new THREE.BoxGeometry(width, len, depth), mainMat));
 
-        // Specular titanium inner chamfer catching blue rim light
         const innerRail = new THREE.Mesh(new THREE.BoxGeometry(width * 0.30, len * 0.985, depth * 0.34), railMat);
         innerRail.position.set(0, 0, depth * 0.42);
         strut.add(innerRail);
+        return strut;
+    }
 
-        // Stepped outer armor flange
-        const flange = new THREE.Mesh(new THREE.BoxGeometry(width * 1.18, len * 0.95, depth * 0.26), mainMat);
-        flange.position.set(0, 0, -depth * 0.36);
-        strut.add(flange);
-
-        // Machined bolt recesses along inner face
-        if (rivetMat && len > 0.45) {
-            const count = Math.min(5, Math.max(2, Math.floor(len / 0.28)));
-            const boltGeo = new THREE.CylinderGeometry(width * 0.13, width * 0.13, 0.008, 10);
-            boltGeo.rotateX(Math.PI / 2);
-            for (let i = 0; i < count; i++) {
-                const t = -0.38 + (i / Math.max(1, count - 1)) * 0.76;
-                const bolt = new THREE.Mesh(boltGeo, rivetMat);
-                bolt.position.set(0, t * len, depth * 0.54);
-                strut.add(bolt);
+    // Baked static LED console panel texture (replaces 21 separate LED meshes with 1 single draw call!)
+    function createLedMatrixTexture(cols, rows, palette) {
+        const pair = createCanvasTex(128, 128);
+        const ctx = pair.ctx;
+        ctx.fillStyle = '#182230';
+        ctx.fillRect(0, 0, 128, 128);
+        const cw = 128 / cols;
+        const rh = 128 / rows;
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                ctx.fillStyle = palette[(r * cols + c) % palette.length];
+                ctx.fillRect(c * cw + 5, r * rh + 6, cw - 10, rh - 12);
             }
         }
-        return strut;
+        pair.tex.needsUpdate = true;
+        return pair.tex;
     }
 
     // Subtle cobalt glass reflection streaks, micro-scratches & peripheral cyan HUD edge brackets (#15 + #30)
@@ -505,19 +503,14 @@
         dashTrim.position.set(0, -0.346, 8.69);
         cockpit.add(dashTrim);
 
-        // Center brow micro-LED annunciator strip tucked crisply above the twin central CRTs (#29 + #30)
+        // Center brow micro-LED annunciator strip (baked 1-mesh texture instead of 9 separate meshes!)
         const browStrip = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.024, 0.044), darkArmorMat);
         browStrip.position.set(0, -0.172, 8.63);
         cockpit.add(browStrip);
-        const browLedColors = [0xff3d57, 0xff3d57, 0xffab00, 0x00e676, 0x40c4ff, 0x00e676, 0xffab00, 0xff3d57, 0xff3d57];
-        const browLeds = [];
-        browLedColors.forEach((col, i) => {
-            const ledMat = new THREE.MeshBasicMaterial({ color: col });
-            const led = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.009, 0.010), ledMat);
-            led.position.set(-0.22 + i * 0.055, -0.172, 8.653);
-            cockpit.add(led);
-            browLeds.push(led);
-        });
+        const browLedTex = createLedMatrixTexture(9, 1, ['#ff3d57', '#ff3d57', '#ffab00', '#00e676', '#40c4ff', '#00e676', '#ffab00', '#ff3d57', '#ff3d57']);
+        const browFace = new THREE.Mesh(new THREE.PlaneGeometry(0.50, 0.015), new THREE.MeshBasicMaterial({ map: browLedTex }));
+        browFace.position.set(0, -0.172, 8.654);
+        cockpit.add(browFace);
 
         // === 3. Dual Signature Hooded Circular Scopes: Compact 192x192 Canvases (staggered uploads!) ===
         const radarCanvas = createCanvasTex(192, 192);
@@ -581,57 +574,40 @@
             cockpit.add(crtGroup);
         });
 
-        // === 5. Wrap-Around Angled Left & Right Metallic Side Consoles with LED Matrices & Rotary Dials (#29 + #30) ===
-        // Left Side Console (multi-color backlit LED matrix + copper-ringed rotary dial visibly framing left sill!)
+        // === 5. Wrap-Around Angled Left & Right Metallic Side Consoles (baked LED matrix = 2 draw calls instead of 18!) ===
         const leftConsole = new THREE.Group();
         leftConsole.position.set(-0.92, -0.33, 8.86);
         leftConsole.rotation.y = 0.62;
         leftConsole.rotation.x = 0.24;
-        const leftPanel = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.56), consoleMat);
-        leftConsole.add(leftPanel);
+        leftConsole.add(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.56), consoleMat));
 
-        const leftLedPalette = [0x40c4ff, 0x00e676, 0xffab00, 0xff5252, 0x29b6f6, 0x69f0ae];
-        for (let r = 0; r < 3; r++) {
-            for (let c = 0; c < 4; c++) {
-                const lCol = leftLedPalette[(r * 4 + c) % leftLedPalette.length];
-                const led = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.036, 0.018, 0.026),
-                    new THREE.MeshStandardMaterial({ color: lCol, emissive: lCol, emissiveIntensity: 0.78, roughness: 0.3 })
-                );
-                led.position.set(-0.11 + c * 0.055, 0.046, -0.14 + r * 0.068);
-                leftConsole.add(led);
-            }
-        }
-        // Copper-ringed rotary knob on left flank (#29)
-        const lDialBase = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 0.022, 16), copperTrimMat);
-        lDialBase.position.set(-0.08, 0.048, 0.13);
-        const lDialCap = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.034, 14), darkArmorMat);
-        lDialCap.position.set(-0.08, 0.062, 0.13);
-        leftConsole.add(lDialBase, lDialCap);
+        const leftLedTex = createLedMatrixTexture(4, 3, ['#40c4ff', '#00e676', '#ffab00', '#ff5252', '#29b6f6', '#69f0ae']);
+        const leftLedPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.24), new THREE.MeshBasicMaterial({ map: leftLedTex }));
+        leftLedPlane.rotation.x = -Math.PI / 2;
+        leftLedPlane.position.set(-0.02, 0.042, -0.06);
+        leftConsole.add(leftLedPlane);
+
+        const lDialCap = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.036, 12), copperTrimMat);
+        lDialCap.position.set(-0.08, 0.056, 0.13);
+        leftConsole.add(lDialCap);
         cockpit.add(leftConsole);
 
-        // Right Side Console (olive-slate weathered flank plate #30 + 3 chunky rotary dials #29 + status bars visibly framing right sill!)
         const rightConsole = new THREE.Group();
         rightConsole.position.set(0.92, -0.33, 8.86);
         rightConsole.rotation.y = -0.62;
         rightConsole.rotation.x = 0.24;
-        const rightPanel = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.56), oliveFlankMat);
-        rightConsole.add(rightPanel);
+        rightConsole.add(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.56), oliveFlankMat));
 
-        [-0.12, 0.0, 0.12].forEach((dz, i) => {
-            const dialCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.038, 0.022, 16), metalMat);
-            dialCollar.position.set(0.06, 0.046, dz);
-            const dialKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.034, 12), darkArmorMat);
-            dialKnob.position.set(0.06, 0.062, dz);
-            rightConsole.add(dialCollar, dialKnob);
+        const rightBarTex = createLedMatrixTexture(1, 3, ['#00e5ff', '#69f0ae', '#ffab00']);
+        const rightBarPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.28), new THREE.MeshBasicMaterial({ map: rightBarTex }));
+        rightBarPlane.rotation.x = -Math.PI / 2;
+        rightBarPlane.position.set(-0.08, 0.042, 0.0);
+        rightConsole.add(rightBarPlane);
 
-            const stCol = i === 0 ? 0x00e5ff : (i === 1 ? 0x69f0ae : 0xffab00);
-            const stBar = new THREE.Mesh(
-                new THREE.BoxGeometry(0.095, 0.014, 0.022),
-                new THREE.MeshBasicMaterial({ color: stCol })
-            );
-            stBar.position.set(-0.08, 0.046, dz);
-            rightConsole.add(stBar);
+        [-0.12, 0.0, 0.12].forEach(dz => {
+            const dialKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.036, 10), metalMat);
+            dialKnob.position.set(0.06, 0.056, dz);
+            rightConsole.add(dialKnob);
         });
         cockpit.add(rightConsole);
 
@@ -764,11 +740,6 @@
                 telemetryCRT.tex.needsUpdate = true;
             }
             nextScreenIdx = (nextScreenIdx + 1) % 4;
-
-            const activeLed = Math.floor(nowSec * 3.5) % browLeds.length;
-            for (let i = 0; i < browLeds.length; i++) {
-                browLeds[i].scale.y = i === activeLed ? 1.35 : 0.9;
-            }
         }
 
         return {
