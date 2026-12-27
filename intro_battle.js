@@ -26,11 +26,12 @@
     'use strict';
 
     const TOTAL_DURATION = 13.5; // Canonical spline domain (all C¹/C² keyframes live on 0..13.5)
-    const REAL_DURATION = 25.5;  // Exact wall-clock duration: Act1 0-3.8s, Act2 3.8-18.8s (15s space flight), Act3->4 18.8-25.5s (6.7s high-altitude dive!)
+    const REAL_DURATION = 25.5;  // Exact wall-clock duration: Act1 0-3.8s, Act2 3.8-18.8s (15s space flight), Act3 18.8-21.0s, Act4 21.0-25.5s (ONLY Luke enters trench!)
     const ACT1_WALL_END = 3.8;
-    const TRENCH_REVEAL_WALL = 19.6; // Trench begins gently revealing FAR below (while Luke is still at y≈98!)
-    const DS_HIDE_WALL = 24.8;       // Death Star sphere hides only once Luke & camera are deep inside the trench walls
+    const DS_HIDE_WALL = 25.2;       // Split-hemisphere Death Star hides only once completely behind/outside the camera frustum
+    const TRENCH_HALF_W = 21.0;      // Exact TRENCH_WIDTH / 2 (42 / 2) in game.js
     const TRENCH_FLOOR_Y = -10.0;    // Exact TRENCH_FLOOR_Y in game.js
+    const DS_BASE_RADIUS = 260.0;    // Massive 260r split-hemisphere Death Star (at scale=1.0, channel is 1:1 with real trench!)
     const ACT1_END = 3.2;
     const ACT2_END = 6.8;
     const ACT3_END = 10.5;
@@ -203,61 +204,48 @@
     // Master Continuous Splines Across All 4 Acts (0.0s -> 13.5s)
     // ------------------------------------------------------------------------
 
-    // Luke's Red 5 X-Wing: Yavin 4 runway -> climb to high space altitude (y=110, dead-ahead at Death Star center!) ->
-    // 6.7-second continuous nose-down dive from y=110 -> 0 as the narrow trench far below naturally zooms in by pure 3D perspective!
-    // Strictly monotonically NON-INCREASING in y from t=3.60 onward (ZERO upward climb!)
+    // Luke's Red 5 X-Wing: Yavin 4 runway -> liftoff climb -> levels cleanly at y=0 dead-center -> flies straight into the middle Death Star trench opening -> (0,0,0)
     const LUKE_SPLINE = buildVec3Spline([
-        { t:  0.00, x:  0.0,  y:   1.55, z:  6.0 },
-        { t:  0.60, x:  0.0,  y:   1.55, z:  5.4 },
-        { t:  1.40, x:  0.0,  y:  12.00, z:  2.2 },
-        { t:  2.35, x:  0.0,  y:  52.00, z: -0.2 },
-        { t:  3.35, x:  0.0,  y: 104.00, z:  0.0 },
-        { t:  4.50, x:  0.8,  y: 110.00, z:  0.0 },
-        { t:  6.80, x: -0.5,  y: 110.00, z:  0.0 },
-        { t:  7.60, x: -1.4,  y:  98.00, z: -0.4 },
-        { t:  8.40, x: -1.8,  y:  82.00, z: -0.7 },
-        { t:  9.40, x: -1.5,  y:  60.00, z: -0.9 },
-        { t: 10.50, x: -1.0,  y:  36.00, z: -0.9 },
-        { t: 11.50, x: -0.55, y:  18.00, z: -0.6 },
-        { t: 12.50, x: -0.18, y:   4.50, z: -0.25 },
-        { t: 13.10, x: -0.02, y:   0.60, z: -0.05 },
-        { t: 13.50, x:  0.0,  y:   0.00, z:  0.0 }
+        { t:  0.00, x:  0.0, y:  1.55, z:  6.0 },
+        { t:  0.60, x:  0.0, y:  1.55, z:  5.4 },
+        { t:  1.40, x:  0.0, y:  5.50, z:  2.2 },
+        { t:  2.35, x:  0.0, y: 12.50, z: -0.2 },
+        { t:  3.35, x:  0.0, y:  8.00, z:  0.0 },
+        { t:  4.50, x:  0.5, y:  1.20, z:  0.0 },
+        { t:  6.00, x: -0.3, y:  0.00, z:  0.0 },
+        { t:  8.50, x: -0.6, y:  0.00, z: -0.3 },
+        { t: 10.50, x: -0.2, y:  0.00, z: -0.5 },
+        { t: 12.20, x:  0.0, y:  0.00, z: -0.2 },
+        { t: 13.50, x:  0.0, y:  0.00, z:  0.0 }
     ], true);
 
-    // Hero Camera Position: Runway low hero -> climbs to y=115 behind fleet -> follows Luke's 6.7s high-altitude dive down into trench -> cockpit (0,0,10)
+    // Hero Camera Position: Runway low hero -> climbs behind fleet -> centers dead-ahead behind Luke at y≈4 -> glides straight into trench & cockpit (0,0,10)
     const CAM_POS_SPLINE = buildVec3Spline([
-        { t:  0.00, x: -13.5, y:   5.6, z: 22.0 },
-        { t:  1.25, x: -10.8, y:  12.5, z: 20.8 },
-        { t:  2.40, x:  -7.2, y:  56.0, z: 23.8 },
-        { t:  3.60, x:  -4.2, y: 112.0, z: 28.5 },
-        { t:  5.25, x:   4.6, y: 115.5, z: 29.8 },
-        { t:  6.80, x:   5.5, y: 115.0, z: 26.8 },
-        { t:  7.60, x:   2.2, y: 105.0, z: 23.5 },
-        { t:  8.40, x:   0.0, y:  89.5, z: 20.8 },
-        { t:  9.40, x:  -1.6, y:  67.5, z: 18.2 },
-        { t: 10.50, x:  -1.8, y:  42.5, z: 15.8 },
-        { t: 11.50, x:  -1.0, y:  22.5, z: 13.5 },
-        { t: 12.50, x:  -0.3, y:   6.2, z: 11.2 },
-        { t: 13.10, x:   0.0, y:   0.9, z: 10.25 },
-        { t: 13.50, x:   0.0, y:   0.0, z: 10.0 }
+        { t:  0.00, x: -13.5, y:  5.6, z: 22.0 },
+        { t:  1.25, x: -10.8, y:  7.8, z: 20.8 },
+        { t:  2.40, x:  -6.8, y: 16.5, z: 23.2 },
+        { t:  3.60, x:  -3.6, y: 12.2, z: 28.0 },
+        { t:  5.25, x:   3.8, y:  5.4, z: 29.0 },
+        { t:  6.80, x:   4.2, y:  4.6, z: 26.0 },
+        { t:  8.80, x:   1.4, y:  4.2, z: 20.5 },
+        { t: 10.50, x:   0.0, y:  3.8, z: 16.5 },
+        { t: 11.80, x:   0.0, y:  2.4, z: 13.4 },
+        { t: 12.80, x:   0.0, y:  0.6, z: 10.8 },
+        { t: 13.50, x:   0.0, y:  0.0, z: 10.0 }
     ], true);
 
-    // Hero Camera Look-At Target: Runway/Temple horizon -> climbing sky -> Death Star center -> Looking DOWN along Luke's dive onto trench -> (0,0,-50)
+    // Hero Camera Look-At Target: Runway/Temple horizon -> climbing sky -> dead-center Death Star trench cut (y=0) -> trench centerline (0,0,-50)
     const CAM_LOOK_SPLINE = buildVec3Spline([
-        { t:  0.00, x:  2.5, y:   5.2, z:  -28.0 },
-        { t:  1.25, x:  1.2, y:  14.0, z:  -42.0 },
-        { t:  2.40, x:  0.4, y:  58.0, z:  -95.0 },
-        { t:  3.60, x:  0.5, y: 109.0, z: -245.0 },
-        { t:  5.25, x:  0.4, y: 109.0, z: -235.0 },
-        { t:  6.80, x:  0.0, y: 105.0, z: -195.0 },
-        { t:  7.60, x: -0.5, y:  72.0, z: -155.0 },
-        { t:  8.40, x: -0.6, y:  46.0, z: -125.0 },
-        { t:  9.40, x: -0.5, y:  24.0, z:  -95.0 },
-        { t: 10.50, x: -0.4, y:  10.0, z:  -72.0 },
-        { t: 11.50, x: -0.2, y:   3.5, z:  -60.0 },
-        { t: 12.50, x:  0.0, y:   0.6, z:  -52.0 },
-        { t: 13.10, x:  0.0, y:   0.1, z:  -50.0 },
-        { t: 13.50, x:  0.0, y:   0.0, z:  -50.0 }
+        { t:  0.00, x:  2.5, y:  5.2, z:  -28.0 },
+        { t:  1.25, x:  1.2, y:  9.2, z:  -42.0 },
+        { t:  2.40, x:  0.4, y: 14.5, z:  -95.0 },
+        { t:  3.60, x:  0.4, y:  5.0, z: -245.0 },
+        { t:  5.25, x:  0.2, y:  0.6, z: -235.0 },
+        { t:  6.80, x:  0.0, y:  0.0, z: -200.0 },
+        { t:  8.80, x:  0.0, y:  0.0, z: -150.0 },
+        { t: 10.50, x:  0.0, y:  0.0, z: -100.0 },
+        { t: 12.20, x:  0.0, y:  0.0, z:  -60.0 },
+        { t: 13.50, x:  0.0, y:  0.0, z:  -50.0 }
     ], true);
 
     const CAM_FOV_SPLINE = buildScalarSpline(
@@ -283,41 +271,39 @@
         false
     );
 
-    // Distant Death Star Sphere trajectory (3.8s -> 24.8s):
-    // Centered straight ahead of Luke at y=110 during Act 2 space flight (so Luke flies dead-ahead at the Death Star,
-    // NEVER climbing over its top!), then expands massively (scale 1.0 -> 5.5, rEff=522.5) with dsTopY strictly below
-    // TRENCH_FLOOR_Y - 3.5 (-13.5) by t=19.6s while Luke is STILL 98 units HIGH above the surface!
+    // Split-Hemisphere Death Star trajectory (3.8s -> 25.2s, centered at y=0!):
+    // - 3.8s (canon 3.20): tiny distant pinpoint (scale 0.035 at z=-1050, safely inside camera.far=1200)
+    // - 18.8s (canon 6.80): huge round Death Star dead ahead (scale 0.42 at z=-380, small center trench slit!)
+    // - 21.0s (canon 9.00): wingmen peeled off, ONLY Luke approaching, trench opening growing (scale 0.68 at z=-300)
+    // - 22.4s (canon 10.40): wide trench opening flanked by curved left/right hemispheres (scale 0.94 at z=-272)
+    // - 23.5s (canon 11.50): Luke physically flies INTO the 1:1 trench opening (scale 1.00 at z=-185, zFront=+75)
+    // - 24.6s (canon 12.60): curved hemispheres sweep off left/right behind camera (scale 1.00 at z=+130)
+    // - 25.2s (canon 13.20): completely behind camera frustum (scale 1.00 at z=+290) -> hidden invisibly!
     const DS_POS_SPLINE = buildVec3Spline([
-        { t:  3.20, x: 22.0, y:  118.0, z: -1050.0 },
-        { t:  4.10, x: 16.5, y:  115.0, z:  -895.0 },
-        { t:  5.00, x: 11.0, y:  112.0, z:  -710.0 },
-        { t:  5.90, x:  6.4, y:  110.5, z:  -508.0 },
-        { t:  6.80, x:  2.8, y:  110.0, z:  -300.0 },
-        { t:  7.55, x:  0.0, y: -348.0, z:  -210.0 },
-        { t:  8.40, x:  0.0, y: -492.0, z:  -165.0 },
-        { t:  9.60, x:  0.0, y: -539.0, z:  -150.0 },
-        { t: 12.80, x:  0.0, y: -539.0, z:  -150.0 }
+        { t:  3.20, x: 14.0, y: 10.0, z: -1050.0 },
+        { t:  4.10, x: 10.0, y:  6.0, z:  -890.0 },
+        { t:  5.00, x:  6.0, y:  2.5, z:  -700.0 },
+        { t:  5.90, x:  2.5, y:  0.6, z:  -530.0 },
+        { t:  6.80, x:  0.0, y:  0.0, z:  -380.0 },
+        { t:  9.00, x:  0.0, y:  0.0, z:  -300.0 },
+        { t: 10.40, x:  0.0, y:  0.0, z:  -272.0 },
+        { t: 11.50, x:  0.0, y:  0.0, z:  -185.0 },
+        { t: 12.60, x:  0.0, y:  0.0, z:   130.0 },
+        { t: 13.20, x:  0.0, y:  0.0, z:   290.0 }
     ], true);
 
     const DS_SCALE_SPLINE = buildScalarSpline(
-        [3.20, 4.10, 5.00, 5.90, 6.80, 7.55, 8.40, 9.60, 12.80],
-        [0.05, 0.13, 0.31, 0.61, 1.00, 3.50, 5.00, 5.50,  5.50],
+        [3.20, 4.10, 5.00, 5.90, 6.80, 9.00, 10.40, 10.80, 13.20],
+        [0.035, 0.08, 0.16, 0.28, 0.42, 0.68,  0.94,  1.00,  1.00],
         true
     );
 
-    const DS_BASE_RADIUS = 95;
-    const DS_HIDE_CANON = 12.80;
+    const DS_HIDE_CANON = 13.20;
 
-    // Evaluate Death Star pose with strict ceiling clamp BEFORE trench reveal (dsTopY <= TRENCH_FLOOR_Y - 3.5 = -13.5)
     function evalDeathStarPose(tSec) {
         const clampedT = Math.min(Math.max(tSec, 3.20), DS_HIDE_CANON);
         const pos = evalVec3Spline(DS_POS_SPLINE, clampedT);
         const sc = evalScalarSpline(DS_SCALE_SPLINE, clampedT).v;
-        const maxCenterY = (TRENCH_FLOOR_Y - 3.5) - DS_BASE_RADIUS * sc;
-        const clampBlend = smootherstep((clampedT - 6.90) / 0.42);
-        if (clampBlend > 0 && pos.y > maxCenterY) {
-            pos.y = lerp(pos.y, maxCenterY, clampBlend);
-        }
         return { x: pos.x, y: pos.y, z: pos.z, scale: sc };
     }
 
@@ -342,46 +328,46 @@
         return { zBack, yDrop, dyDrop };
     }
 
-    // 6 Allied Rebel X-Wings (lean draw-call budget, crisp aerodynamic V-formation):
-    // - Sit neatly on the Yavin 4 runway grid (runX, runZ) at y = 1.55
-    // - Lift off with natural staggered timing (liftoffDelay)
-    // - Converge smoothly into tight V-formation (formX, formY, formZ)
-    // - Peel off wide outward & upward during Act 3 (outer flanks first -> inner escorts last), staying strictly clear of the Death Star!
+    // 6 Allied Rebel X-Wings:
+    // Battle in front of the Death Star (18.8s–20.5s), then peel off cleanly left/right/up BEFORE Luke enters the trench (all cleared by ~21.8s so ONLY Luke enters!)
     const ALLY_CONFIGS = [
-        // Inner Red Squadron escorts (stay tight beside Luke longest: peel at 9.75s & 10.05s!)
-        { runX:  -6.8, runZ:  3.8, formX:  -7.6, formY:  1.2, formZ:  5.6, stripe: 0xa82824, liftoffDelay: 0.08, peelStart:  9.75, peelDur: 2.15, peelX: -76, peelY: 48, peelZ: -26, phase: 0.3 },
-        { runX:   6.8, runZ:  3.6, formX:   7.6, formY:  1.1, formZ:  5.4, stripe: 0xa82824, liftoffDelay: 0.10, peelStart: 10.05, peelDur: 2.10, peelX:  78, peelY: 46, peelZ: -26, phase: 1.4 },
-        // Mid-flank Gold Squadron (peel at 8.45s & 8.85s)
-        { runX: -13.6, runZ:  8.4, formX: -14.8, formY: -0.5, formZ: 11.2, stripe: 0xd4a024, liftoffDelay: 0.16, peelStart:  8.45, peelDur: 2.40, peelX: -88, peelY: 44, peelZ: -32, phase: 2.1 },
-        { runX:  13.6, runZ:  8.2, formX:  15.0, formY: -0.4, formZ: 11.0, stripe: 0xd4a024, liftoffDelay: 0.18, peelStart:  8.85, peelDur: 2.35, peelX:  90, peelY: 46, peelZ: -32, phase: 3.0 },
-        // Outer Vanguard Blue/Green flanks (peel off FIRST at 7.35s & 7.75s!)
-        { runX: -19.2, runZ: 13.8, formX: -21.4, formY:  3.4, formZ: 15.8, stripe: 0x2a6fb8, liftoffDelay: 0.24, peelStart:  7.35, peelDur: 2.55, peelX: -98, peelY: 56, peelZ: -38, phase: 0.8 },
-        { runX:  19.2, runZ: 13.5, formX:  21.6, formY:  3.2, formZ: 15.6, stripe: 0x2e8b57, liftoffDelay: 0.26, peelStart:  7.75, peelDur: 2.50, peelX:  98, peelY: 54, peelZ: -38, phase: 3.7 }
+        // Inner Red Squadron escorts (peel at 8.15s & 8.35s, cleared by ~10.0s / wall 22.0s)
+        { runX:  -6.8, runZ:  3.8, formX:  -7.6, formY:  1.2, formZ:  5.6, stripe: 0xa82824, liftoffDelay: 0.08, peelStart: 8.15, peelDur: 1.75, peelX: -115, peelY: 62, peelZ: 18, phase: 0.3 },
+        { runX:   6.8, runZ:  3.6, formX:   7.6, formY:  1.1, formZ:  5.4, stripe: 0xa82824, liftoffDelay: 0.10, peelStart: 8.35, peelDur: 1.75, peelX:  118, peelY: 60, peelZ: 18, phase: 1.4 },
+        // Mid-flank Gold Squadron (peel at 7.55s & 7.80s)
+        { runX: -13.6, runZ:  8.4, formX: -14.8, formY: -0.5, formZ: 11.2, stripe: 0xd4a024, liftoffDelay: 0.16, peelStart: 7.55, peelDur: 1.85, peelX: -128, peelY: 54, peelZ: 22, phase: 2.1 },
+        { runX:  13.6, runZ:  8.2, formX:  15.0, formY: -0.4, formZ: 11.0, stripe: 0xd4a024, liftoffDelay: 0.18, peelStart: 7.80, peelDur: 1.85, peelX:  130, peelY: 56, peelZ: 22, phase: 3.0 },
+        // Outer Vanguard Blue/Green flanks (peel off FIRST at 6.95s & 7.20s!)
+        { runX: -19.2, runZ: 13.8, formX: -21.4, formY:  3.4, formZ: 15.8, stripe: 0x2a6fb8, liftoffDelay: 0.24, peelStart: 6.95, peelDur: 1.90, peelX: -140, peelY: 68, peelZ: 24, phase: 0.8 },
+        { runX:  19.2, runZ: 13.5, formX:  21.6, formY:  3.2, formZ: 15.6, stripe: 0x2e8b57, liftoffDelay: 0.26, peelStart: 7.20, peelDur: 1.90, peelX:  142, peelY: 66, peelZ: 24, phase: 3.7 }
     ];
 
-    // 5 Enemy TIE Fighters flying smooth Bezier intercept arcs during Act 3 high-altitude dive (canon 6.8s -> 10.4s)
-    // Matched to Luke's high-altitude dive (y ≈ 115 -> 60) and strictly clear of the Death Star sphere!
+    // 5 Enemy TIE Fighters sweeping across in front of the dead-center Death Star (y ≈ -10..+24, strictly clear of both hemispheres!)
     const TIE_CONFIGS = [
-        { delay: 6.80, dur: 2.65, p0: [-84, 124, -112], p1: [-30, 108, -64], p2: [ 24,  96, -14], p3: [ 88, 102, 56] },
-        { delay: 7.35, dur: 2.60, p0: [ 86, 118, -108], p1: [ 28,  98, -62], p2: [-24,  84, -16], p3: [-90,  94, 54] },
-        { delay: 7.95, dur: 2.55, p0: [-74,  92, -104], p1: [-20,  86, -58], p2: [ 20,  78, -12], p3: [ 78,  92, 56] },
-        { delay: 8.55, dur: 2.45, p0: [ 78, 104, -102], p1: [ 22,  82, -56], p2: [-18,  66, -14], p3: [-82,  76, 54] },
-        { delay: 9.15, dur: 2.35, p0: [-72,  86,  -98], p1: [-20,  68, -52], p2: [ 18,  52, -10], p3: [ 76,  64, 52] }
+        { delay: 6.80, dur: 2.15, p0: [-88,  22, -98], p1: [-30,  10, -56], p2: [ 24,   4, -12], p3: [ 92,  16, 54] },
+        { delay: 7.20, dur: 2.10, p0: [ 90,  18, -94], p1: [ 28,   8, -54], p2: [-24,   2, -14], p3: [-94,  14, 52] },
+        { delay: 7.60, dur: 2.05, p0: [-78,  -8, -90], p1: [-20,   0, -50], p2: [ 20,  12, -10], p3: [ 84,  24, 54] },
+        { delay: 8.00, dur: 2.00, p0: [ 82,  24, -88], p1: [ 22,  12, -48], p2: [-18,  -2, -12], p3: [-86,   8, 52] },
+        { delay: 8.40, dur: 1.95, p0: [-76,  14, -84], p1: [-20,   4, -44], p2: [ 18,  -4,  -8], p3: [ 82,  10, 50] }
     ];
 
-    // Hard radial clearance guard: guarantees NO ship can ever enter the Death Star sphere
+    // Hard radial clearance guard against BOTH Split-Hemisphere Death Star halves (allies & TIEs never clip either hemisphere!)
     function enforceDeathStarClearance(pos, tSec, minClearance) {
         if (tSec < 3.20 || tSec > DS_HIDE_CANON) return pos;
         const ds = evalDeathStarPose(tSec);
-        const minR = DS_BASE_RADIUS * ds.scale + minClearance;
-        const dx = pos.x - ds.x;
+        const rEff = DS_BASE_RADIUS * ds.scale;
+        const minR = rEff + minClearance;
+        const halfGap = TRENCH_HALF_W * ds.scale;
+        // Check nearer hemisphere (left if pos.x < ds.x, right otherwise)
+        const cx = pos.x < ds.x ? (ds.x - halfGap) : (ds.x + halfGap);
+        const dx = pos.x - cx;
         const dy = pos.y - ds.y;
         const dz = pos.z - ds.z;
         const dist = Math.hypot(dx, dy, dz);
         if (dist < minR) {
             const inv = dist > 1e-4 ? (minR / dist) : 1;
             if (dist > 1e-4) {
-                pos.x = ds.x + dx * inv;
+                pos.x = cx + dx * inv;
                 pos.y = ds.y + dy * inv;
                 pos.z = ds.z + dz * inv;
             } else {
@@ -451,12 +437,10 @@
         const worldVy = vy + yav.dyDrop * 0.52 * climbInfluence;
         const worldVz = vz - Math.max(24, vFwd);
 
-        // Smooth pitch & yaw aligned along true 3D flight velocity (visible nose-down dive pitch across 18.8..25.5s!)
-        const diveBoost = smootherstep((t - 6.8) / 0.7) * (1 - smootherstep((t - 12.4) / 0.8));
-        const effWorldVy = worldVy * (1 + diveBoost * 2.4);
+        // Smooth pitch & yaw aligned along true 3D flight velocity
         const airspeed = Math.max(24, Math.hypot(vx, -worldVz));
         const flightBlend = smootherstep((t - 0.52) / 0.55); // Flat 0° while parked on tarmac!
-        const pitch = clamp(Math.atan2(effWorldVy, airspeed), -0.38, 0.36) * flightBlend;
+        const pitch = clamp(Math.atan2(worldVy, airspeed), -0.34, 0.36) * flightBlend;
         const yaw = clamp(Math.atan2(-vx, Math.max(24, -worldVz)), -0.68, 0.68) * flightBlend;
 
         // Smooth lateral curvature acceleration (central difference over ±0.22s for natural roll anticipation!)
@@ -1230,66 +1214,105 @@
     function buildDistantDeathStar() {
         const dsGroup = new THREE.Group();
         deathStarFadeMats = [];
-        const radius = 95;
+        const radius = DS_BASE_RADIUS;
         const greebleTex = cfg && cfg.deathStarGreebleTex;
 
-        // 1. Main Armored Metallic Sphere (rotated 90° around Z so parallel equatorial panels — NOT north-pole concentric rings! — face Luke during approach & dive; color matched to trench deck metallic blue-gray!)
-        const sphereGeo = new THREE.SphereGeometry(radius, 48, 36);
-        const sphereMat = new THREE.MeshStandardMaterial({
-            map: greebleTex || null,
-            bumpMap: greebleTex || null,
-            bumpScale: 1.8,
-            color: 0x5c7ea3,
-            roughness: 0.78,
-            metalness: 0.38,
-            transparent: true,
-            opacity: 1.0,
-            fog: false
-        });
+        // Shared metallic blue-gray Death Star hull & canyon wall materials (matching game.js trench!)
+        let dsTex = null;
         if (greebleTex) {
-            const dsTex = greebleTex.clone();
+            dsTex = greebleTex.clone();
             dsTex.needsUpdate = true;
             dsTex.wrapS = THREE.RepeatWrapping;
             dsTex.wrapT = THREE.RepeatWrapping;
-            dsTex.repeat.set(8, 4);
-            sphereMat.map = dsTex;
-            sphereMat.bumpMap = dsTex;
+            dsTex.repeat.set(6, 4);
         }
-        deathStarFadeMats.push({ mat: sphereMat, baseOpacity: 1.0 });
-        const sphereMesh = new THREE.Mesh(sphereGeo, sphereMat);
-        sphereMesh.rotation.z = Math.PI / 2; // Eliminates concentric north-pole rings on top (+Y)!
-        dsGroup.add(sphereMesh);
 
-        // 2. Iconic Equatorial Trench Groove Band
-        const eqBandGeo = new THREE.TorusGeometry(radius + 0.15, 1.45, 10, 72);
-        eqBandGeo.rotateX(Math.PI / 2);
-        const eqBandMat = new THREE.MeshStandardMaterial({
-            color: 0x161c26,
-            roughness: 0.85,
-            metalness: 0.55,
+        const sphereMat = new THREE.MeshStandardMaterial({
+            map: dsTex,
+            bumpMap: dsTex,
+            bumpScale: 1.6,
+            color: 0x6c88a8,
+            roughness: 0.76,
+            metalness: 0.42,
             transparent: true,
             opacity: 1.0,
             fog: false
         });
-        deathStarFadeMats.push({ mat: eqBandMat, baseOpacity: 1.0 });
-        dsGroup.add(new THREE.Mesh(eqBandGeo, eqBandMat));
+        deathStarFadeMats.push({ mat: sphereMat, baseOpacity: 1.0 });
 
-        const eqLightGeo = new THREE.TorusGeometry(radius + 0.45, 0.28, 6, 72);
-        eqLightGeo.rotateX(Math.PI / 2);
-        const eqLightMat = new THREE.MeshBasicMaterial({
-            color: 0xaad4ff,
+        const canyonWallMat = new THREE.MeshStandardMaterial({
+            map: dsTex,
+            color: 0x3b6699,
+            roughness: 0.82,
+            metalness: 0.32,
             transparent: true,
-            opacity: 0.34,
+            opacity: 1.0,
             fog: false
         });
-        deathStarFadeMats.push({ mat: eqLightMat, baseOpacity: 0.34 });
-        dsGroup.add(new THREE.Mesh(eqLightGeo, eqLightMat));
+        deathStarFadeMats.push({ mat: canyonWallMat, baseOpacity: 1.0 });
 
-        // 3. Concave Superlaser Focus Dish (upper-left hemisphere facing the Rebel fleet)
+        const canyonFloorMat = new THREE.MeshStandardMaterial({
+            map: dsTex,
+            color: 0x162840,
+            roughness: 0.88,
+            metalness: 0.28,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 1.0,
+            fog: false
+        });
+        deathStarFadeMats.push({ mat: canyonFloorMat, baseOpacity: 1.0 });
+
+        const canyonDarkMat = new THREE.MeshBasicMaterial({
+            color: 0x0b1422,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 1.0,
+            fog: false
+        });
+        deathStarFadeMats.push({ mat: canyonDarkMat, baseOpacity: 1.0 });
+
+        // 1. LEFT HEMISPHERE (Three.js SphereGeometry: x = -R*cos(phi)*sin(theta) <= 0 for phi in [-PI/2, +PI/2])
+        // Placed at x = -TRENCH_HALF_W (-21) so ZERO vertices ever enter |x| < 21!
+        const leftHemiGroup = new THREE.Group();
+        leftHemiGroup.position.x = -TRENCH_HALF_W;
+        const leftHemiGeo = new THREE.SphereGeometry(radius, 36, 24, -Math.PI / 2, Math.PI);
+        leftHemiGroup.add(new THREE.Mesh(leftHemiGeo, sphereMat));
+
+        // Flat inner left canyon wall (at local x=0 -> world x=-21, facing +X into the open trench!)
+        const leftWallCap = new THREE.Mesh(new THREE.CircleGeometry(radius, 36), canyonWallMat);
+        leftWallCap.rotation.y = Math.PI / 2;
+        leftHemiGroup.add(leftWallCap);
+        dsGroup.add(leftHemiGroup);
+
+        // 2. RIGHT HEMISPHERE (x = -R*cos(phi)*sin(theta) >= 0 for phi in [+PI/2, +3*PI/2])
+        // Placed at x = +TRENCH_HALF_W (+21) so ZERO vertices ever enter |x| < 21!
+        const rightHemiGroup = new THREE.Group();
+        rightHemiGroup.position.x = TRENCH_HALF_W;
+        const rightHemiGeo = new THREE.SphereGeometry(radius, 36, 24, Math.PI / 2, Math.PI);
+        rightHemiGroup.add(new THREE.Mesh(rightHemiGeo, sphereMat));
+
+        // Flat inner right canyon wall (at local x=0 -> world x=+21, facing -X into the open trench!)
+        const rightWallCap = new THREE.Mesh(new THREE.CircleGeometry(radius, 36), canyonWallMat);
+        rightWallCap.rotation.y = -Math.PI / 2;
+        rightHemiGroup.add(rightWallCap);
+        dsGroup.add(rightHemiGroup);
+
+        // 3. Dark Metallic Trench Floor & Rear Canyon Backstop inside the open center slit (never see stars through bottom/back!)
+        const floorSlab = new THREE.Mesh(new THREE.PlaneGeometry(TRENCH_HALF_W * 2 + 2, radius * 1.98), canyonFloorMat);
+        floorSlab.rotation.x = -Math.PI / 2;
+        floorSlab.position.set(0, TRENCH_FLOOR_Y - 0.5, 0);
+        dsGroup.add(floorSlab);
+
+        const rearCap = new THREE.Mesh(new THREE.PlaneGeometry(TRENCH_HALF_W * 2 + 2, radius * 1.92), canyonDarkMat);
+        rearCap.position.set(0, 0, -radius * 0.96);
+        dsGroup.add(rearCap);
+
+        // 4. Iconic Superlaser Focus Dish on the upper-left hemisphere (cleanly away from the center trench slit!)
         const dishPivot = new THREE.Group();
-        const dishNormal = new THREE.Vector3(-0.34, 0.36, 0.868).normalize();
-        dishPivot.position.copy(dishNormal).multiplyScalar(radius - 1.5);
-        dishPivot.lookAt(dishNormal.clone().multiplyScalar(radius + 80));
+        const dishNormal = new THREE.Vector3(-0.56, 0.36, 0.745).normalize();
+        dishPivot.position.copy(dishNormal).multiplyScalar(radius - 2.5);
+        dishPivot.lookAt(dishNormal.clone().multiplyScalar(radius + 120));
 
         const dishRimMat = new THREE.MeshStandardMaterial({
             color: 0x4b5563,
@@ -1301,7 +1324,7 @@
             fog: false
         });
         deathStarFadeMats.push({ mat: dishRimMat, baseOpacity: 1.0 });
-        dishPivot.add(new THREE.Mesh(new THREE.RingGeometry(15.5, 22.5, 36), dishRimMat));
+        dishPivot.add(new THREE.Mesh(new THREE.RingGeometry(42, 60, 32), dishRimMat));
 
         const dishBowlMat = new THREE.MeshStandardMaterial({
             color: 0x262f3d,
@@ -1313,8 +1336,8 @@
             fog: false
         });
         deathStarFadeMats.push({ mat: dishBowlMat, baseOpacity: 1.0 });
-        const dishBowl = new THREE.Mesh(new THREE.CircleGeometry(15.8, 36), dishBowlMat);
-        dishBowl.position.z = -1.2;
+        const dishBowl = new THREE.Mesh(new THREE.CircleGeometry(43, 32), dishBowlMat);
+        dishBowl.position.z = -2.2;
         dishPivot.add(dishBowl);
 
         const innerRingMat = new THREE.MeshBasicMaterial({
@@ -1325,28 +1348,13 @@
             fog: false
         });
         deathStarFadeMats.push({ mat: innerRingMat, baseOpacity: 0.38 });
-        const innerRing = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.6, 28), innerRingMat);
-        innerRing.position.z = -0.6;
+        const innerRing = new THREE.Mesh(new THREE.RingGeometry(11, 15, 24), innerRingMat);
+        innerRing.position.z = -1.0;
         dishPivot.add(innerRing);
 
-        const spireGeo = new THREE.CylinderGeometry(0.45, 1.4, 5.2, 10);
-        spireGeo.rotateX(Math.PI / 2);
-        const spireMat = new THREE.MeshStandardMaterial({
-            color: 0x73808e,
-            roughness: 0.5,
-            metalness: 0.65,
-            transparent: true,
-            opacity: 1.0,
-            fog: false
-        });
-        deathStarFadeMats.push({ mat: spireMat, baseOpacity: 1.0 });
-        const spire = new THREE.Mesh(spireGeo, spireMat);
-        spire.position.z = 1.4;
-        dishPivot.add(spire);
+        leftHemiGroup.add(dishPivot);
 
-        dsGroup.add(dishPivot);
-
-        // 4. Subtle Rim Atmospheric Halo Sprite behind the Death Star for deep-space scale (fades out cleanly as planet expands into horizon)
+        // 5. Subtle Rim Atmospheric Halo Sprite behind the Death Star for deep-space scale (fades out cleanly before Luke enters)
         deathStarHaloMat = null;
         if (cfg && cfg.fireGlowTex) {
             deathStarHaloMat = new THREE.SpriteMaterial({
@@ -1360,7 +1368,7 @@
             });
             const halo = new THREE.Sprite(deathStarHaloMat);
             halo.scale.set(radius * 2.75, radius * 2.75, 1);
-            halo.position.set(0, 0, -18);
+            halo.position.set(0, 0, -40);
             dsGroup.add(halo);
         }
 
@@ -1708,9 +1716,8 @@
 
     function updateDeathStarSphere(tSec, wallElapsed) {
         if (!deathStarSphere) return;
-        // Hidden during Yavin 4 takeoff (wall < 3.8s), expands into a colossal planet horizon (rEff=456)
-        // with dsTopY <= TRENCH_FLOOR_Y - 4 (-14.0) beneath the trench, and hides ONLY at wall=24.8s once
-        // Luke & camera are deep inside the trench walls!
+        // Hidden during Yavin 4 takeoff (wall < 3.8s), grows straight ahead at y=0 with its real 3D split-hemisphere
+        // center trench opening, sweeps around Luke at 1:1 scale, and hides ONLY at wall=25.2s once completely behind camera!
         if (wallElapsed < ACT1_WALL_END - 1e-4 || wallElapsed >= DS_HIDE_WALL) {
             deathStarSphere.visible = false;
             return;
@@ -1720,16 +1727,16 @@
         const ds = evalDeathStarPose(tSec);
         deathStarSphere.position.set(ds.x, ds.y, ds.z);
         deathStarSphere.scale.setScalar(ds.scale);
-        deathStarSphere.rotation.y = (wallElapsed - ACT1_WALL_END) * 0.010;
+        deathStarSphere.rotation.set(0, 0, 0); // Keep open center trench channel aligned dead-straight along Z!
 
-        // Smooth fade-in at wall=3.8s -> 4.45s; stays at FULL opacity (1.0) all the way to 24.8s!
+        // Smooth fade-in at wall=3.8s -> 4.45s; stays at FULL opacity (1.0) all the way until behind camera!
         const dsAlpha = smootherstep((wallElapsed - ACT1_WALL_END) / 0.65);
         for (let i = 0; i < deathStarFadeMats.length; i++) {
             const entry = deathStarFadeMats[i];
             entry.mat.opacity = entry.baseOpacity * dsAlpha;
         }
         if (deathStarHaloMat) {
-            const haloFadeOut = 1 - smootherstep((tSec - 7.3) / 1.2);
+            const haloFadeOut = 1 - smootherstep((tSec - 7.5) / 2.0);
             deathStarHaloMat.opacity = 0.24 * dsAlpha * haloFadeOut;
         }
     }
@@ -1839,11 +1846,11 @@
                     shooter.position.z - 2.2
                 );
 
-                if (deathStarSphere && deathStarSphere.visible && elapsed < 9.15) {
+                if (deathStarSphere && deathStarSphere.visible && elapsed < 9.8) {
                     const dsPos = deathStarSphere.position;
                     const theta = (Math.random() - 0.5) * 1.3;
                     const phi = (Math.random() - 0.5) * 1.0;
-                    const r = 93 * deathStarSphere.scale.x;
+                    const r = (DS_BASE_RADIUS - 4) * deathStarSphere.scale.x;
                     _tmpTarget.set(
                         dsPos.x + Math.sin(theta) * Math.cos(phi) * r,
                         dsPos.y + Math.sin(phi) * r,
@@ -1851,8 +1858,8 @@
                     );
                 } else {
                     _tmpTarget.set(
-                        _tmpOrigin.x + (Math.random() - 0.5) * 32,
-                        18 + (Math.random() - 0.5) * 7,
+                        _tmpOrigin.x + (Math.random() - 0.5) * 16,
+                        (Math.random() - 0.5) * 8,
                         -165 - Math.random() * 85
                     );
                 }
@@ -1874,9 +1881,9 @@
             while (dsFireAccum >= dsInterval) {
                 dsFireAccum -= dsInterval;
 
-                if (deathStarSphere && deathStarSphere.visible && elapsed < 9.10) {
+                if (deathStarSphere && deathStarSphere.visible && elapsed < 9.8) {
                     const dsPos = deathStarSphere.position;
-                    const r = 95 * deathStarSphere.scale.x;
+                    const r = DS_BASE_RADIUS * deathStarSphere.scale.x;
                     _tmpOrigin.set(
                         dsPos.x + (Math.random() - 0.5) * r * 1.25,
                         dsPos.y + (Math.random() - 0.5) * r * 0.9,
@@ -2233,20 +2240,28 @@
             // 3. Spherical Yavin 4 Globe Recession, Golden Sky Fade -> Starry Space & Fog Blend
             updateAtmosphericEnvironment(tClamped, camPos);
 
-            // 4. Colossal Death Star Horizon (dsTopY <= -13.5) + Gentle Far-Distance Trench Reveal at y=0 while Luke is still 98u HIGH (19.6s..21.2s)
+            // 4. Split-Hemisphere Death Star (3.8s..25.2s) + Seamless 1:1 Interior Trench Segments inside the opening (NEVER sticking out in front!)
             updateDeathStarSphere(tClamped, wallClamped);
-            const showTrench = wallClamped >= TRENCH_REVEAL_WALL - 1e-4;
-            const trenchRevealU = showTrench ? smootherstep((wallClamped - TRENCH_REVEAL_WALL) / 1.60) : 0.0;
-            setTrenchVisible(showTrench, 0.0, trenchRevealU);
+            const dsPose = evalDeathStarPose(tClamped);
+            const dsFrontZ = dsPose.z + DS_BASE_RADIUS * dsPose.scale;
+            const trenchActive = wallClamped >= 22.4;
+            if (cfg && cfg.trenchSegments) {
+                for (let i = 0; i < cfg.trenchSegments.length; i++) {
+                    const seg = cfg.trenchSegments[i];
+                    seg.position.y = 0.0;
+                    // Only show trench segments that lie INSIDE the Death Star opening (z <= dsFrontZ), or all once DS passed behind!
+                    seg.visible = trenchActive && (!deathStarSphere.visible || seg.position.z <= dsFrontZ + 12);
+                }
+            }
 
             const starScrollSpeed = evalForwardSpeed(tClamped) * 0.86 * smootherstep((tClamped - 1.5) / 1.6);
-            const trenchScrollSpeed = showTrench ? 178 : 0;
+            const trenchScrollSpeed = trenchActive ? 178 : 0;
             scrollEnvironment(safeDt, trenchScrollSpeed, starScrollSpeed);
 
-            // 5. Luke's Red 5 X-Wing (Single C¹ Spline + Aerodynamic Attitude + Death Star Clearance Guard)
-            const lukePos = enforceDeathStarClearance(evalVec3Spline(LUKE_SPLINE, tClamped), tClamped, 30);
+            // 5. Luke's Red 5 X-Wing (flies dead-center at y=0 straight into the open [-21,+21] Death Star trench channel!)
+            const lukePos = evalVec3Spline(LUKE_SPLINE, tClamped);
             const lukeAtt = evalShipAttitude(function (ts) {
-                return enforceDeathStarClearance(evalVec3Spline(LUKE_SPLINE, ts), ts, 30);
+                return evalVec3Spline(LUKE_SPLINE, ts);
             }, tClamped, 0.55);
 
             if (lukeShip) {
