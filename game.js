@@ -3065,6 +3065,9 @@ function triggerGameOver(
 function startGameWithIntro() {
     audio.init();
     audio.playR2Beep();
+    if (state.isMobileMode) {
+        requestMobileLandscapeFullscreen();
+    }
 
     startScreen.classList.add('hidden');
     endScreen.classList.add('hidden');
@@ -3315,6 +3318,39 @@ function executeSelectedWheelAction() {
     }
 }
 
+let userDismissedPortrait = false;
+
+function requestMobileLandscapeFullscreen() {
+    try {
+        const el = document.documentElement;
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+            if (el.requestFullscreen) {
+                const p = el.requestFullscreen();
+                if (p && typeof p.catch === 'function') p.catch(() => {});
+            } else if (el.webkitRequestFullscreen) {
+                el.webkitRequestFullscreen();
+            }
+        }
+    } catch (_) {}
+    try {
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+            const lp = screen.orientation.lock('landscape');
+            if (lp && typeof lp.catch === 'function') lp.catch(() => {});
+        }
+    } catch (_) {}
+}
+
+function updateMobileOrientationOverlay() {
+    const overlay = document.getElementById('rotate-landscape-overlay');
+    if (!overlay) return;
+    const isPortrait = window.innerHeight > window.innerWidth;
+    if (!isPortrait) {
+        userDismissedPortrait = false;
+    }
+    const shouldShow = state.isMobileMode && isPortrait && !userDismissedPortrait;
+    overlay.classList.toggle('hidden', !shouldShow);
+}
+
 function applyMobileMode(enableMobile) {
     state.isMobileMode = Boolean(enableMobile);
     document.body.classList.toggle('mobile-mode', state.isMobileMode);
@@ -3331,6 +3367,7 @@ function applyMobileMode(enableMobile) {
             ? 'החלף למצב מחשב 💻'
             : 'החלף למצב טלפון 📱';
     }
+    updateMobileOrientationOverlay();
 }
 
 function detectAndApplyDeviceMode() {
@@ -3342,6 +3379,33 @@ function detectAndApplyDeviceMode() {
     applyMobileMode(isTouchOrPhone);
 }
 detectAndApplyDeviceMode();
+
+const enterLandscapeBtn = document.getElementById('enter-landscape-btn');
+if (enterLandscapeBtn) {
+    enterLandscapeBtn.addEventListener('click', () => {
+        requestMobileLandscapeFullscreen();
+        // If orientation lock is unsupported (e.g., iOS Safari), let user see game or rotate cleanly
+        setTimeout(() => {
+            if (window.innerWidth >= window.innerHeight) {
+                updateMobileOrientationOverlay();
+            }
+        }, 250);
+    });
+}
+const dismissRotateBtn = document.getElementById('dismiss-rotate-btn');
+if (dismissRotateBtn) {
+    dismissRotateBtn.addEventListener('click', () => {
+        userDismissedPortrait = true;
+        updateMobileOrientationOverlay();
+    });
+}
+if (startScreen) {
+    startScreen.addEventListener('pointerdown', () => {
+        if (state.isMobileMode) {
+            requestMobileLandscapeFullscreen();
+        }
+    }, { passive: true });
+}
 
 const toggleDeviceModeBtn = document.getElementById('toggle-device-mode-btn');
 if (toggleDeviceModeBtn) {
@@ -3635,11 +3699,20 @@ document.querySelectorAll('.diff-btn').forEach(btn => {
 document.getElementById('start-btn').addEventListener('click', startGameWithIntro);
 document.getElementById('restart-btn').addEventListener('click', startGameWithIntro);
 
-window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+function handleViewportResize() {
+    const w = window.innerWidth || 1;
+    const h = window.innerHeight || 1;
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setSize(w, h);
     detectAndApplyDeviceMode();
+    updateMobileOrientationOverlay();
+}
+
+window.addEventListener('resize', handleViewportResize);
+window.addEventListener('orientationchange', () => {
+    handleViewportResize();
+    setTimeout(handleViewportResize, 180);
 });
 
 // --- Main Game Loop ---
@@ -3649,12 +3722,7 @@ let barrierTimer = 0;
 const mobSpeedReadout = document.getElementById('mob-speed-readout');
 
 function animate(now) {
-    // Pre-warm all GPU shaders once on load so first enemy/laser/explosion never stalls a frame!
-try {
-    renderer.compile(scene, camera);
-} catch (e) {}
-
-requestAnimationFrame(animate);
+    requestAnimationFrame(animate);
 
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;

@@ -6,18 +6,31 @@
 }
 
 body, html {
-    width: 100%;
-    height: 100%;
+    width: 100vw;
+    height: 100dvh;
+    max-width: 100vw;
+    max-height: 100dvh;
     overflow: hidden;
+    touch-action: none;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
     background-color: #03050a;
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     color: #e6f1ff;
 }
 
 #game-container {
-    position: absolute;
+    position: fixed;
     inset: 0;
+    width: 100vw;
+    height: 100dvh;
     z-index: 1;
+}
+
+#game-container canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
 }
 
 /* Cockpit & HUD Overlay */
@@ -1398,5 +1411,182 @@ body.mobile-mode .cockpit-svg {
     .mob-exec-btn, .mob-fire-btn {
         min-width: 72px;
         padding: 5px 6px;
+    }
+}
+
+/* Mobile Portrait Rotate-to-Landscape Overlay */
+.rotate-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: radial-gradient(circle at center, rgba(6, 14, 30, 0.94), rgba(2, 5, 12, 0.98));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    touch-action: manipulation;
+}
+
+.rotate-card {
+    max-width: 340px;
+    width: 100%;
+    background: rgba(12, 22, 42, 0.96);
+    border: 2px solid #ffd54f;
+    border-radius: 16px;
+    padding: 22px 18px;
+    text-align: center;
+    box-shadow: 0 0 36px rgba(255, 213, 79, 0.25);
+}
+
+.rotate-icon {
+    font-size: 3rem;
+    line-height: 1.1;
+    margin-bottom: 10px;
+}
+
+.rotate-card h2 {
+    font-size: 1.25rem;
+    color: #ffe082;
+    margin-bottom: 8px;
+}
+
+.rotate-card p {
+    font-size: 0.9rem;
+    color: #cbd5e1;
+    line-height: 1.45;
+    margin-bottom: 16px;
+}
+
+.rotate-cta-btn {
+    width: 100%;
+    padding: 12px 16px !important;
+    font-size: 1rem !important;
+    min-width: 0 !important;
+    margin-bottom: 10px;
+}
+
+.rotate-skip-btn {
+    background: transparent;
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    color: #94a3b8;
+    border-radius: 999px;
+    padding: 6px 16px;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+/* Zero-Zoom, Zero-Overflow Mobile Landscape Layout (e.g. 844x390, 667x375) */
+@media (max-height: 500px) and (orientation: landscape) {
+    .modal-screen {
+        padding: 6px max(10px, env(safe-area-inset-left)) 6px max(10px, env(safe-area-inset-right));
+    }
+
+    .modal-card {
+        max-width: 660px;
+        padding: 9px 16px;
+        max-height: 96dvh;
+        overflow-y: auto;
+        border-radius: 12px;
+    }
+
+    .starwars-subtitle {
+        font-size: 0.72rem;
+        margin-bottom: 2px;
+    }
+
+    .main-title {
+        font-size: 1.22rem;
+        line-height: 1.14;
+        margin-bottom: 4px;
+    }
+
+    .main-title span {
+        font-size: 0.88rem;
+    }
+
+    .device-mode-bar {
+        margin-bottom: 5px;
+        padding: 3px 8px;
+        font-size: 0.72rem;
+        gap: 8px;
+    }
+
+    .mode-switch-btn {
+        padding: 2px 8px;
+        font-size: 0.7rem;
+    }
+
+    .mission-desc {
+        font-size: 0.75rem;
+        line-height: 1.28;
+        margin-bottom: 6px;
+    }
+
+    .how-to-play-tab {
+        padding: 5px 10px;
+        font-size: 0.75rem;
+        margin-bottom: 6px;
+    }
+
+    .difficulty-selector {
+        margin-bottom: 8px;
+        gap: 6px;
+        font-size: 0.74rem;
+    }
+
+    .diff-btn {
+        padding: 4px 10px;
+        font-size: 0.72rem;
+    }
+
+    #start-btn,
+    #restart-btn,
+    .action-btn {
+        padding: 8px 24px !important;
+        font-size: 0.98rem !important;
+        min-width: 210px !important;
+        width: auto !important;
+    }
+
+    #top-hud {
+        padding: 4px max(8px, env(safe-area-inset-right)) 2px max(8px, env(safe-area-inset-left));
+    }
+
+    #mobile-controls-overlay {
+        padding: 0 max(10px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    }
+
+    .mobile-joystick {
+        width: 96px;
+        height: 96px;
+    }
+
+    .joystick-knob {
+        width: 36px;
+        height: 36px;
+    }
+
+    .action-wheel {
+        width: 98px;
+        height: 98px;
+    }
+
+    .wheel-slice {
+        width: 30px;
+        height: 30px;
+        margin-left: -15px;
+        margin-top: -15px;
+    }
+
+    .wheel-slice.pos-0 { left: 49px; top: 15px; }
+    .wheel-slice.pos-1 { left: 81px; top: 38px; }
+    .wheel-slice.pos-2 { left: 69px; top: 77px; }
+    .wheel-slice.pos-3 { left: 29px; top: 77px; }
+    .wheel-slice.pos-4 { left: 17px; top: 38px; }
+
+    .mob-exec-btn,
+    .mob-fire-btn {
+        min-width: 76px;
+        padding: 4px 7px;
     }
 }

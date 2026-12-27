@@ -2,7 +2,11 @@
 <html lang="he" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="manifest.json">
     <title>לוק סקייווקר: המתקפה על כוכב המוות</title>
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="intro_overlay.css">
@@ -399,6 +403,17 @@
             <p id="end-subtitle" class="mission-desc"></p>
             <div id="end-stats" class="end-stats"></div>
             <button id="restart-btn" class="action-btn">🔄 שחק שוב</button>
+        </div>
+    </div>
+
+    <!-- Mobile Portrait Rotate-to-Landscape Prompt Overlay -->
+    <div id="rotate-landscape-overlay" class="rotate-overlay hidden" role="dialog" aria-label="סובב את הטלפון לרוחב">
+        <div class="rotate-card">
+            <div class="rotate-icon">📱↻</div>
+            <h2>סובב את הטלפון לרוחב למסך מלא</h2>
+            <p>המשחק מותאם לרוחב כדי שהקוקפיט, החללית והפקדים ייכנסו בצורה מושלמת בלי זום!</p>
+            <button id="enter-landscape-btn" class="action-btn rotate-cta-btn" type="button">📱 עבור למסך מלא לרוחב</button>
+            <button id="dismiss-rotate-btn" class="rotate-skip-btn" type="button">המשך בכל זאת</button>
         </div>
     </div>
 

@@ -1,0 +1,9 @@
+{
+  "name": "לוק סקייווקר: המתקפה על כוכב המוות",
+  "short_name": "Luke & Death Star",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#03050a",
+  "theme_color": "#03050a"
+}

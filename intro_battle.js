@@ -1255,25 +1255,76 @@
             dsTex.repeat.set(6, 4);
         }
 
-        // 1. ONE SOLID Armored Death Star Sphere (NO left/right split! Rotated 90° around Z so parallel equatorial panels face Luke!)
+        // 1. ONE SOLID Armored Death Star Sphere with a REAL CARVED-IN GROOVE (חריץ) from equator (middle) UP to top!
+        // Rotate by PI/2 around Z BEFORE carving so latitude rings run strictly at constant X (razor-straight canyon walls & zero north-pole rings!)
+        const sphereGeo = new THREE.SphereGeometry(radius, 72, 96);
+        sphereGeo.rotateZ(Math.PI / 2);
+
+        const posAttr = sphereGeo.attributes && sphereGeo.attributes.position;
+        if (posAttr && posAttr.array) {
+            const count = posAttr.count;
+            const colors = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                const vx = posAttr.getX(i);
+                const vy = posAttr.getY(i);
+                const vz = posAttr.getZ(i);
+                const absX = Math.abs(vx);
+                const rOrig = Math.hypot(vx, vy, vz) || radius;
+
+                // Front-upper meridian groove from middle equator (y >= -6, z > -10) straight UP to top (y = +R, z = 0)
+                const merMask = smootherstep((vy + 6) / 10) * smootherstep((vz + 10) / 20);
+                let targetR = rOrig;
+                let cr = 1.0, cg = 1.0, cb = 1.0;
+
+                if (merMask > 0.001 && absX <= 26.5) {
+                    // Groove depth profile: flat recessed floor for |x| <= 19, sharp recessed walls 19..24.5
+                    const wallT = 1 - smootherstep((absX - 18.5) / 6.0);
+                    const depth = 18.0 * merMask * wallT;
+                    targetR = rOrig - depth;
+
+                    // Darken recessed canyon interior & walls for crisp Star Wars contrast
+                    const floorT = (1 - smootherstep((absX - 17.5) / 3.5)) * merMask;
+                    const wallShadeT = wallT * merMask;
+                    // Floor color (#22364d -> ~0.28, 0.42, 0.58), Wall color (#425e7d -> ~0.52, 0.66, 0.80)
+                    cr = lerp(1.0, lerp(0.54, 0.28, floorT), wallShadeT);
+                    cg = lerp(1.0, lerp(0.68, 0.42, floorT), wallShadeT);
+                    cb = lerp(1.0, lerp(0.82, 0.58, floorT), wallShadeT);
+
+                    const scaleR = targetR / rOrig;
+                    posAttr.setXYZ(i, vx * scaleR, vy * scaleR, vz * scaleR);
+                }
+
+                colors[i * 3] = cr;
+                colors[i * 3 + 1] = cg;
+                colors[i * 3 + 2] = cb;
+            }
+            posAttr.needsUpdate = true;
+            if (typeof THREE.BufferAttribute === 'function' && typeof sphereGeo.setAttribute === 'function') {
+                sphereGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            }
+            if (typeof sphereGeo.computeVertexNormals === 'function') {
+                sphereGeo.computeVertexNormals();
+            }
+        }
+
         const sphereMat = new THREE.MeshStandardMaterial({
             map: dsTex,
             bumpMap: dsTex,
             bumpScale: 1.6,
             color: 0x6c88a8,
-            roughness: 0.76,
-            metalness: 0.42,
+            vertexColors: true,
+            roughness: 0.78,
+            metalness: 0.40,
             transparent: true,
             opacity: 1.0,
             fog: false
         });
         deathStarFadeMats.push({ mat: sphereMat, baseOpacity: 1.0 });
-        const solidSphere = new THREE.Mesh(new THREE.SphereGeometry(radius, 40, 28), sphereMat);
-        solidSphere.rotation.z = Math.PI / 2;
+        const solidSphere = new THREE.Mesh(sphereGeo, sphereMat);
         dsGroup.add(solidSphere);
 
         // 2. Iconic Horizontal Equatorial Groove Band (marks the middle between bottom half and top half!)
-        const eqBandGeo = new THREE.TorusGeometry(radius + 0.5, 3.2, 8, 64);
+        const eqBandGeo = new THREE.TorusGeometry(radius - 0.8, 2.6, 8, 64);
         eqBandGeo.rotateX(Math.PI / 2);
         const eqBandMat = new THREE.MeshStandardMaterial({
             color: 0x161c26,
@@ -1285,74 +1336,6 @@
         });
         deathStarFadeMats.push({ mat: eqBandMat, baseOpacity: 1.0 });
         dsGroup.add(new THREE.Mesh(eqBandGeo, eqBandMat));
-
-        // 3. REAL 3D Surface Trench ON the Front of the Solid Death Star:
-        // Starts at the MIDDLE (equator, angle = 0 -> (0, 0, +R)) and runs UPWARD to the TOP (angle = +PI/2 -> (0, +R, 0))!
-        const trenchWallMat = new THREE.MeshStandardMaterial({
-            map: dsTex,
-            color: 0x3b6699,
-            roughness: 0.80,
-            metalness: 0.35,
-            transparent: true,
-            opacity: 1.0,
-            fog: false
-        });
-        deathStarFadeMats.push({ mat: trenchWallMat, baseOpacity: 1.0 });
-
-        const trenchFloorMat = new THREE.MeshStandardMaterial({
-            color: 0x0f1c30,
-            roughness: 0.90,
-            metalness: 0.25,
-            transparent: true,
-            opacity: 1.0,
-            fog: false
-        });
-        deathStarFadeMats.push({ mat: trenchFloorMat, baseOpacity: 1.0 });
-
-        const trenchGuideMat = new THREE.MeshBasicMaterial({
-            color: 0x7cb8ff,
-            transparent: true,
-            opacity: 0.55,
-            fog: false
-        });
-        deathStarFadeMats.push({ mat: trenchGuideMat, baseOpacity: 0.55 });
-
-        const arcSegs = 14;
-        const aStart = -0.02;
-        const aEnd = Math.PI / 2 + 0.14;
-        const segArcLen = (radius * (aEnd - aStart)) / arcSegs + 3.0;
-        const floorBoxGeo = new THREE.BoxGeometry(TRENCH_HALF_W * 2, segArcLen, 3.0);
-        const sideWallGeo = new THREE.BoxGeometry(9.0, segArcLen, 22.0);
-        const guideGeo = new THREE.BoxGeometry(2.4, segArcLen * 0.72, 3.6);
-
-        for (let i = 0; i < arcSegs; i++) {
-            const a = aStart + ((i + 0.5) / arcSegs) * (aEnd - aStart);
-            const sinA = Math.sin(a);
-            const cosA = Math.cos(a);
-            const segGroup = new THREE.Group();
-            // Position on the solid sphere's front-upper meridian (0, R*sin(a), R*cos(a))
-            segGroup.position.set(0, radius * sinA, radius * cosA);
-            // Local +Z points radially outward along (0, sinA, cosA), local +Y points upward along the meridian!
-            segGroup.rotation.x = -a;
-
-            const floorMesh = new THREE.Mesh(floorBoxGeo, trenchFloorMat);
-            floorMesh.position.z = 1.4;
-            segGroup.add(floorMesh);
-
-            const guideMesh = new THREE.Mesh(guideGeo, trenchGuideMat);
-            guideMesh.position.z = 1.6;
-            segGroup.add(guideMesh);
-
-            const leftWall = new THREE.Mesh(sideWallGeo, trenchWallMat);
-            leftWall.position.set(-(TRENCH_HALF_W + 4.5), 0, 10.0);
-            segGroup.add(leftWall);
-
-            const rightWall = new THREE.Mesh(sideWallGeo, trenchWallMat);
-            rightWall.position.set(TRENCH_HALF_W + 4.5, 0, 10.0);
-            segGroup.add(rightWall);
-
-            dsGroup.add(segGroup);
-        }
 
         // 4. Iconic Superlaser Focus Dish on the upper-left side (cleanly away from the center vertical trench!)
         const dishPivot = new THREE.Group();
