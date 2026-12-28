@@ -389,6 +389,12 @@ const computerScreen = document.getElementById('computer-screen');
 const flashOverlay = document.getElementById('flash-overlay');
 const cockpitOverlay = document.getElementById('cockpit-overlay');
 const introCaption = document.getElementById('intro-caption');
+const skipIntroBtn = document.getElementById('skip-intro-btn');
+
+function setSkipIntroVisible(visible) {
+    if (!skipIntroBtn) return;
+    skipIntroBtn.classList.toggle('visible', !!visible);
+}
 const startScreen = document.getElementById('start-screen');
 const endScreen = document.getElementById('end-screen');
 const endTitle = document.getElementById('end-title');
@@ -3170,7 +3176,9 @@ function startGameWithIntro() {
             cockpitOverlay.classList.add('intro-hidden');
         }
         const introDur = window.IntroBattle.DURATION || 14.0;
+        setSkipIntroVisible(true);
         window.IntroBattle.start(() => {
+            setSkipIntroVisible(false);
             startGame();
         });
         if (window.IntroMusic && audio.ctx) {
@@ -3190,8 +3198,24 @@ function startGameWithIntro() {
     }
 }
 
+// --- Skip Opening Intro Immediately into First-Person Cockpit Gameplay ---
+function skipIntroAnimation() {
+    if (state.running) return;
+    if (!window.IntroBattle || !window.IntroBattle.isActive()) {
+        setSkipIntroVisible(false);
+        return;
+    }
+    setSkipIntroVisible(false);
+    if (window.IntroMusic) {
+        window.IntroMusic.stop();
+    }
+    window.IntroBattle.stopAndHide();
+    startGame();
+}
+
 // --- Reset & Start Live First-Person Trench Gameplay ---
 function startGame() {
+    setSkipIntroVisible(false);
     audio.init();
     audio.playR2Beep();
 
@@ -3206,6 +3230,7 @@ function startGame() {
         window.AmbientBattle.stop();
         window.AmbientBattle.start(audio.ctx);
     }
+    trenchSegments.forEach(applyTrenchSegmentCurve);
     shipGroup.visible = true;
     if (cockpitOverlay) {
         cockpitOverlay.classList.remove('intro-hidden');
@@ -3757,6 +3782,9 @@ document.querySelectorAll('.diff-btn').forEach(btn => {
 
 document.getElementById('start-btn').addEventListener('click', startGameWithIntro);
 document.getElementById('restart-btn').addEventListener('click', startGameWithIntro);
+if (skipIntroBtn) {
+    skipIntroBtn.addEventListener('click', skipIntroAnimation);
+}
 
 function handleViewportResize() {
     const w = window.innerWidth || 1;
