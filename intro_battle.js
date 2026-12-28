@@ -28,11 +28,10 @@
     const TOTAL_DURATION = 13.5; // Canonical spline domain (all C¹/C² keyframes live on 0..13.5)
     const REAL_DURATION = 25.5;  // Exact wall-clock duration: Act1 0-3.8s, Act2 3.8-18.8s (15s space flight), Act3 18.8-20.8s, Act4 20.8-25.5s
     const ACT1_WALL_END = 3.8;
-    const TRENCH_HANDOFF_WALL = 23.2; // Real trenchSegments take over seamlessly once rotated Death Star top is strictly below TRENCH_FLOOR_Y - 3!
-    const DS_HIDE_WALL = 24.8;        // Solid Death Star hides invisibly once Luke & camera are inside straight trench
+    const TRENCH_CROSSOVER_WALL = 22.7; // Exact crossover when equatorial trench fills viewport -> Luke & camera are ALREADY INSIDE opaque trenchSegments!
     const TRENCH_HALF_W = 21.0;       // Exact TRENCH_WIDTH / 2 (42 / 2) in game.js
     const TRENCH_FLOOR_Y = -10.0;     // Exact TRENCH_FLOOR_Y in game.js
-    const DS_BASE_RADIUS = 260.0;     // ONE SOLID 260r Death Star sphere with surface trench from equator -> top!
+    const DS_BASE_RADIUS = 260.0;     // ONE SOLID 260r Death Star sphere matching exact reference photo!
     const ACT1_END = 3.2;
     const ACT2_END = 6.8;
     const ACT3_END = 10.5;
@@ -205,8 +204,7 @@
     // Master Continuous Splines Across All 4 Acts (0.0s -> 13.5s)
     // ------------------------------------------------------------------------
 
-    // Luke's Red 5 X-Wing: Yavin 4 runway -> liftoff climb -> dead-center y=0 approach to middle of solid Death Star ->
-    // climbs/curves UP into the surface trench at t=22.2..23.2s -> levels out straight & flat at (0,0,0) inside the trench!
+    // Luke's Red 5 X-Wing: Yavin 4 runway -> liftoff climb -> dead-center y=0 straight into the middle horizontal equatorial trench -> levels out inside trench -> (0,0,0)
     const LUKE_SPLINE = buildVec3Spline([
         { t:  0.00, x:  0.0, y:  1.55, z:  6.0 },
         { t:  0.60, x:  0.0, y:  1.55, z:  5.4 },
@@ -216,30 +214,27 @@
         { t:  4.50, x:  0.5, y:  1.20, z:  0.0 },
         { t:  6.00, x: -0.3, y:  0.00, z:  0.0 },
         { t:  8.80, x: -0.4, y:  0.00, z: -0.3 },
-        { t: 10.10, x: -0.2, y:  0.40, z: -0.6 },
-        { t: 10.80, x:  0.0, y:  4.20, z: -0.8 },
-        { t: 11.60, x:  0.0, y:  2.20, z: -0.5 },
-        { t: 12.60, x:  0.0, y:  0.35, z: -0.15 },
+        { t: 10.70, x:  0.0, y:  0.00, z: -0.5 },
+        { t: 12.20, x:  0.0, y:  0.00, z: -0.2 },
         { t: 13.50, x:  0.0, y:  0.00, z:  0.0 }
     ], true);
 
-    // Hero Camera Position: Runway low hero -> climbs behind fleet -> centers dead-ahead behind Luke -> tilts up with Luke into middle trench -> levels straight into (0,0,10) cockpit!
+    // Hero Camera Position: Runway low hero -> climbs behind fleet -> centers dead-ahead behind Luke -> flies straight into horizontal equatorial trench -> cockpit (0,0,10)
     const CAM_POS_SPLINE = buildVec3Spline([
         { t:  0.00, x: -13.5, y:  5.6, z: 22.0 },
         { t:  1.25, x: -10.8, y:  7.8, z: 20.8 },
         { t:  2.40, x:  -6.8, y: 16.5, z: 23.2 },
         { t:  3.60, x:  -3.6, y: 12.2, z: 28.0 },
         { t:  5.25, x:   3.8, y:  5.4, z: 29.0 },
-        { t:  6.80, x:   4.2, y:  4.6, z: 26.0 },
-        { t:  8.80, x:   1.4, y:  4.0, z: 20.5 },
-        { t: 10.10, x:   0.0, y:  3.2, z: 16.8 },
-        { t: 10.80, x:   0.0, y:  1.8, z: 14.5 },
-        { t: 11.80, x:   0.0, y:  2.4, z: 12.6 },
-        { t: 12.80, x:   0.0, y:  0.5, z: 10.6 },
+        { t:  6.80, x:   4.2, y:  4.4, z: 26.0 },
+        { t:  8.80, x:   1.2, y:  3.4, z: 20.5 },
+        { t: 10.70, x:   0.0, y:  1.8, z: 14.5 },
+        { t: 12.00, x:   0.0, y:  0.8, z: 11.8 },
+        { t: 13.00, x:   0.0, y:  0.15, z: 10.3 },
         { t: 13.50, x:   0.0, y:  0.0, z: 10.0 }
     ], true);
 
-    // Hero Camera Look-At Target: looks straight at middle Death Star -> tilts UP along the rising surface trench at t=22.4..23.2s -> levels straight down trench centerline (0,0,-50)!
+    // Hero Camera Look-At Target: dead-center at horizontal equatorial trench -> straight down trench centerline (0,0,-50)
     const CAM_LOOK_SPLINE = buildVec3Spline([
         { t:  0.00, x:  2.5, y:  5.2, z:  -28.0 },
         { t:  1.25, x:  1.2, y:  9.2, z:  -42.0 },
@@ -247,11 +242,9 @@
         { t:  3.60, x:  0.4, y:  5.0, z: -245.0 },
         { t:  5.25, x:  0.2, y:  0.6, z: -235.0 },
         { t:  6.80, x:  0.0, y:  0.0, z: -200.0 },
-        { t:  8.80, x:  0.0, y:  2.0, z: -150.0 },
-        { t: 10.10, x:  0.0, y: 14.0, z: -105.0 },
-        { t: 10.80, x:  0.0, y: 24.0, z:  -82.0 },
-        { t: 11.80, x:  0.0, y:  4.0, z:  -60.0 },
-        { t: 12.80, x:  0.0, y:  0.2, z:  -52.0 },
+        { t:  8.80, x:  0.0, y:  0.0, z: -150.0 },
+        { t: 10.70, x:  0.0, y:  0.0, z:  -90.0 },
+        { t: 12.20, x:  0.0, y:  0.0, z:  -55.0 },
         { t: 13.50, x:  0.0, y:  0.0, z:  -50.0 }
     ], true);
 
@@ -278,66 +271,41 @@
         false
     );
 
-    // ONE SOLID Death Star Sphere trajectory (3.8s -> 24.8s):
-    // - 3.8s..18.8s: tiny pinpoint -> huge solid Death Star dead-center (y=0) with surface trench running from middle UP to top!
-    // - 18.8s..22.4s: wingmen peel off, ONLY Luke flies straight to the middle as the trench grows small -> bigger -> BIGGER!
-    // - 22.4s..23.6s: Luke pitches UP entering the middle trench while Death Star smoothly rotates forward (rotX: 0 -> -PI/2)
-    //   and shifts beneath Luke (dsTopY <= -13.5 strictly below TRENCH_FLOOR_Y = -10.0) so the upward surface trench smoothly
-    //   becomes the straight horizontal -Z trench aligned 1:1 with trenchSegments!
+    // ONE SOLID Death Star Sphere trajectory (3.8s -> 22.7s):
+    // - 3.8s..18.8s: tiny pinpoint -> huge solid Death Star dead-center (y=0) matching reference photo 1:1!
+    // - 18.8s..22.7s: wingmen peel off, ONLY Luke flies straight INTO the horizontal equatorial trench right across y=0!
+    //   The equatorial trench rushes right up to fill the entire viewport as Luke banks into it, and at exact t=22.7s
+    //   Luke & camera are ALREADY DEEP INSIDE opaque trenchSegments (z=+75..-425) with deathStarSphere hidden — ZERO floating trench!
     const DS_POS_SPLINE = buildVec3Spline([
-        { t:  3.20, x: 14.0, y:   10.0, z: -1050.0 },
-        { t:  4.10, x: 10.0, y:    6.0, z:  -890.0 },
-        { t:  5.00, x:  6.0, y:    2.5, z:  -700.0 },
-        { t:  5.90, x:  2.5, y:    0.6, z:  -530.0 },
-        { t:  6.80, x:  0.0, y:    0.0, z:  -380.0 },
-        { t:  9.20, x:  0.0, y:    0.0, z:  -305.0 },
-        { t: 10.40, x:  0.0, y:  -28.0, z:  -285.0 },
-        { t: 11.15, x:  0.0, y: -274.0, z:  -140.0 },
-        { t: 12.80, x:  0.0, y: -275.0, z:  -110.0 }
+        { t:  3.20, x: 14.0, y: 10.0, z: -1050.0 },
+        { t:  4.10, x: 10.0, y:  6.0, z:  -890.0 },
+        { t:  5.00, x:  6.0, y:  2.5, z:  -700.0 },
+        { t:  5.90, x:  2.5, y:  0.6, z:  -530.0 },
+        { t:  6.80, x:  0.0, y:  0.0, z:  -380.0 },
+        { t:  9.20, x:  0.0, y:  0.0, z:  -310.0 },
+        { t: 10.70, x:  0.0, y:  0.0, z:  -276.0 }
     ], true);
 
     const DS_SCALE_SPLINE = buildScalarSpline(
-        [3.20, 4.10, 5.00, 5.90, 6.80, 9.20, 10.40, 11.15, 12.80],
-        [0.035, 0.08, 0.16, 0.28, 0.42, 0.68,  0.96,  1.00,  1.00],
+        [3.20, 4.10, 5.00, 5.90, 6.80, 9.20, 10.70],
+        [0.035, 0.08, 0.16, 0.28, 0.42, 0.68, 1.06],
         true
     );
 
-    const DS_ROT_X_SPLINE = buildScalarSpline(
-        [3.20, 10.10, 10.65, 11.25, 12.80],
-        [0.0,    0.0, -0.58, -Math.PI / 2, -Math.PI / 2],
+    const DS_ROT_Z_SPLINE = buildScalarSpline(
+        [3.20, 9.70, 10.70],
+        [0.0,   0.0,  0.95],
         true
     );
 
-    const DS_HIDE_CANON = 12.80;
+    const DS_HIDE_CANON = 10.75;
 
     function evalDeathStarPose(tSec) {
         const clampedT = Math.min(Math.max(tSec, 3.20), DS_HIDE_CANON);
         const pos = evalVec3Spline(DS_POS_SPLINE, clampedT);
         const sc = evalScalarSpline(DS_SCALE_SPLINE, clampedT).v;
-        const rotX = evalScalarSpline(DS_ROT_X_SPLINE, clampedT).v;
-        const alpha = -rotX; // 0 -> +PI/2 forward tilt
-
-        // During the forward tilt (canon 10.10 -> 11.25 -> 12.80), lock the sphere center directly to the rotated
-        // trench entrance (0, R*sc*sin(alpha), R*sc*cos(alpha)) so the entrance stays directly in front of / beneath Luke!
-        const uLock = smootherstep((clampedT - 9.95) / 0.35);
-        if (uLock > 0) {
-            const uTilt = smootherstep((clampedT - 10.10) / 1.15);
-            const entY = lerp(-4.0, TRENCH_FLOOR_Y - 3.5, uTilt);
-            const entZ = lerp(-36.0, -8.0, uTilt);
-            const rEff = DS_BASE_RADIUS * sc;
-            const lockedY = entY - rEff * Math.sin(alpha);
-            const lockedZ = entZ - rEff * Math.cos(alpha);
-            pos.y = lerp(pos.y, lockedY, uLock);
-            pos.z = lerp(pos.z, lockedZ, uLock);
-        }
-
-        // Strictly enforce dsTopY <= TRENCH_FLOOR_Y - 3.5 (-13.5) once real trenchSegments appear at wall=23.2s (canon=11.20)
-        const maxCenterY = (TRENCH_FLOOR_Y - 3.5) - DS_BASE_RADIUS * sc;
-        const clampBlend = smootherstep((clampedT - 10.95) / 0.25);
-        if (clampBlend > 0 && pos.y > maxCenterY) {
-            pos.y = lerp(pos.y, maxCenterY, clampBlend);
-        }
-        return { x: pos.x, y: pos.y, z: pos.z, scale: sc, rotX };
+        const rotZ = evalScalarSpline(DS_ROT_Z_SPLINE, clampedT).v;
+        return { x: pos.x, y: pos.y, z: pos.z, scale: sc, rotX: 0, rotZ };
     }
 
     // Forward virtual cruise speed (0 on runway -> brisk high-speed space cruise -> trench speed)
@@ -512,6 +480,9 @@
     let yavinSkyMat = null;
     let yavinSunLight = null;
     let yavinHemiLight = null;
+    let spaceKeyLight = null;
+    let spaceAmbientLight = null;
+    let savedSceneLights = [];
     let deathStarSphere = null;
     let deathStarFadeMats = [];
     let deathStarHaloMat = null;
@@ -1243,8 +1214,8 @@
     function createDeathStarHullTexture() {
         if (typeof document === 'undefined') return null;
         const canvas = document.createElement('canvas');
-        canvas.width = 1024;
-        canvas.height = 512;
+        canvas.width = 2048;
+        canvas.height = 1024;
         const ctx = canvas.getContext('2d');
         if (!ctx) return null;
 
@@ -1254,67 +1225,100 @@
             return (seed - 1) / 2147483646;
         }
 
-        // Base neutral battleship steel gray (ZERO blue tint!)
-        ctx.fillStyle = '#82868a';
-        ctx.fillRect(0, 0, 1024, 512);
+        // Base neutral charcoal-steel gray (rich moody left shadow, bright pale silver-gray on sunlit right!)
+        ctx.fillStyle = '#5e6166';
+        ctx.fillRect(0, 0, 2048, 1024);
 
-        // Varied large armor sector plates in neutral metallic grays
-        const plateShades = ['#686c70', '#767a7e', '#84888c', '#94989c', '#a6aaae', '#707478'];
-        const cols = 32;
-        const rows = 16;
-        const cw = 1024 / cols;
-        const rh = 512 / rows;
+        // Horizontal latitude bands of fine city-block armor sectors (EXACTLY matching the reference photo!)
+        const plateShades = ['#484b4f', '#55585c', '#63666b', '#72767b', '#82868b', '#505358', '#6b6e73'];
+        const cols = 72;
+        const rows = 28;
+        const cw = 2048 / cols;
+        const rh = 1024 / rows;
 
         for (let r = 0; r < rows; r++) {
+            const bandY = r * rh;
+            const distFromEq = Math.abs(bandY + rh * 0.5 - 512);
+            // Smooth lighter armor collar bands directly bordering the horizontal equatorial trench!
+            if (distFromEq < 34) {
+                continue;
+            }
             for (let c = 0; c < cols; c++) {
                 ctx.fillStyle = plateShades[Math.floor(rand() * plateShades.length)];
-                ctx.fillRect(c * cw, r * rh, cw, rh);
+                ctx.fillRect(c * cw, bandY, cw, rh);
 
-                // Dense micro-greeble rectangular blocks & city-sprawl texture inside each sector
-                const subCount = 10 + Math.floor(rand() * 14);
+                // Dense crisp micro-greeble city-sprawl blocks inside each latitude sector
+                const subCount = 16 + Math.floor(rand() * 18);
                 for (let s = 0; s < subCount; s++) {
-                    const shade = 78 + Math.floor(rand() * 98);
+                    const shade = 52 + Math.floor(rand() * 94);
                     ctx.fillStyle = `rgb(${shade},${shade + 1},${shade + 2})`;
-                    const bx = c * cw + rand() * (cw - 3);
-                    const by = r * rh + rand() * (rh - 2);
-                    const bw = 2 + rand() * 8;
-                    const bh = 1.5 + rand() * 5;
+                    const bx = c * cw + rand() * (cw - 2);
+                    const by = bandY + rand() * (rh - 2);
+                    const bw = 1.5 + rand() * 5.2;
+                    const bh = 1.5 + rand() * 5.5;
                     ctx.fillRect(bx, by, bw, bh);
                 }
 
-                // Tiny dark recessed vents / shadow pits
-                for (let d = 0; d < 4; d++) {
-                    ctx.fillStyle = rand() < 0.5 ? '#2a2d31' : '#3d4146';
+                // Crisp dark recessed vents & shadows
+                for (let d = 0; d < 8; d++) {
+                    ctx.fillStyle = rand() < 0.6 ? '#1c1e22' : '#2e3136';
                     ctx.fillRect(
-                        c * cw + rand() * (cw - 3),
-                        r * rh + rand() * (rh - 2),
-                        1.5 + rand() * 4,
-                        1.5 + rand() * 3
+                        c * cw + rand() * (cw - 2),
+                        bandY + rand() * (rh - 2),
+                        1.2 + rand() * 3.8,
+                        1.2 + rand() * 3.5
                     );
                 }
             }
         }
 
-        // Crisp dark panel seam grid lines
-        ctx.strokeStyle = 'rgba(34, 37, 41, 0.62)';
+        // Crisp horizontal latitude ring seams & vertical sector seams
+        ctx.strokeStyle = 'rgba(20, 22, 26, 0.65)';
         ctx.lineWidth = 1.2;
-        for (let c = 0; c <= cols; c++) {
-            ctx.beginPath();
-            ctx.moveTo(c * cw, 0);
-            ctx.lineTo(c * cw, 512);
-            ctx.stroke();
-        }
         for (let r = 0; r <= rows; r++) {
             ctx.beginPath();
             ctx.moveTo(0, r * rh);
-            ctx.lineTo(1024, r * rh);
+            ctx.lineTo(2048, r * rh);
             ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(22, 24, 28, 0.45)';
+        ctx.lineWidth = 1.0;
+        for (let c = 0; c <= cols; c++) {
+            ctx.beginPath();
+            ctx.moveTo(c * cw, 0);
+            ctx.lineTo(c * cw, 1024);
+            ctx.stroke();
+        }
+
+        // Smooth lighter armor collar bands directly above & below the razor-thin horizontal equatorial slit (y = 512)
+        ctx.fillStyle = '#8b8f94';
+        ctx.fillRect(0, 512 - 19, 2048, 13);
+        ctx.fillRect(0, 512 + 6, 2048, 13);
+        ctx.strokeStyle = 'rgba(32, 35, 39, 0.45)';
+        for (let x = 0; x < 2048; x += 28) {
+            ctx.beginPath();
+            ctx.moveTo(x, 512 - 19);
+            ctx.lineTo(x, 512 + 19);
+            ctx.stroke();
+        }
+
+        // Razor-thin crisp dark horizontal equatorial slit right across the exact middle (y = 506..518)
+        ctx.fillStyle = '#06080a';
+        ctx.fillRect(0, 512 - 6, 2048, 12);
+
+        // Crisp bright pinpoint white/warm-white twinkling city lights dotted along the middle of the horizontal equatorial slit!
+        for (let x = 4; x < 2044; x += 5 + Math.floor(rand() * 8)) {
+            if (rand() < 0.78) {
+                const bright = 225 + Math.floor(rand() * 30);
+                ctx.fillStyle = `rgb(${bright},${bright},${Math.min(255, bright - 4)})`;
+                const ly = 512 + (rand() - 0.5) * 3.5;
+                ctx.fillRect(x, ly, 2.4, 2.4);
+            }
         }
 
         const tex = new THREE.CanvasTexture(canvas);
         tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(3, 2);
+        tex.wrapT = THREE.ClampToEdgeWrapping;
         tex.needsUpdate = true;
         return tex;
     }
@@ -1322,66 +1326,81 @@
     function createSuperlaserDishTexture() {
         if (typeof document === 'undefined') return null;
         const canvas = document.createElement('canvas');
-        canvas.width = 256;
-        canvas.height = 256;
+        canvas.width = 512;
+        canvas.height = 512;
         const ctx = canvas.getContext('2d');
         if (!ctx) return null;
 
-        const cx = 128, cy = 128, r = 122;
-        ctx.clearRect(0, 0, 256, 256);
+        const cx = 256, cy = 256, r = 246;
+        ctx.clearRect(0, 0, 512, 512);
 
-        // Concave bowl directional shading: shadowed upper-left interior -> lit lower-right neutral-gray slope (matching photo!)
-        const bowlGrad = ctx.createRadialGradient(cx + 38, cy + 28, 12, cx - 18, cy - 18, r * 1.15);
-        bowlGrad.addColorStop(0.00, '#b2b2aa');
-        bowlGrad.addColorStop(0.32, '#8b8e8c');
-        bowlGrad.addColorStop(0.65, '#4c5054');
-        bowlGrad.addColorStop(1.00, '#26292d');
-        ctx.fillStyle = bowlGrad;
+        // EXACT photo concave shading for RIGHT-side sunlight:
+        // Bright sunlit pale gray on LEFT inner wall (#e4e6e8), sharp dark charcoal crescent shadow on RIGHT inner bowl (#16181c)!
+        const litGrad = ctx.createLinearGradient(cx - r, cy - 40, cx + r * 0.35, cy + 40);
+        litGrad.addColorStop(0.00, '#e4e6e8');
+        litGrad.addColorStop(0.45, '#c4c7cb');
+        litGrad.addColorStop(0.75, '#8c9095');
+        litGrad.addColorStop(1.00, '#44484d');
+        ctx.fillStyle = litGrad;
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.fill();
 
-        // Subtle concentric structural terrace rings inside the concave dish
-        for (let rr = 28; rr < r - 6; rr += 18) {
-            ctx.strokeStyle = 'rgba(28, 30, 34, 0.34)';
-            ctx.lineWidth = 1.5;
+        // Crisp fine concentric structural rings & 16 sharp radial panel lines on the sunlit concave bowl
+        for (let rr = 42; rr < r - 10; rr += 30) {
+            ctx.strokeStyle = 'rgba(32, 35, 40, 0.52)';
+            ctx.lineWidth = 2.0;
             ctx.beginPath();
             ctx.arc(cx, cy, rr, 0, Math.PI * 2);
             ctx.stroke();
         }
-
-        // 8 radial emitter focus spokes converging on the central hub
-        ctx.strokeStyle = 'rgba(24, 26, 30, 0.38)';
-        ctx.lineWidth = 1.6;
-        for (let k = 0; k < 8; k++) {
-            const ang = (k / 8) * Math.PI * 2 + 0.2;
+        ctx.strokeStyle = 'rgba(28, 31, 36, 0.56)';
+        ctx.lineWidth = 2.0;
+        for (let k = 0; k < 16; k++) {
+            const ang = (k / 16) * Math.PI * 2 + 0.12;
             ctx.beginPath();
-            ctx.moveTo(cx + Math.cos(ang) * 18, cy + Math.sin(ang) * 18);
-            ctx.lineTo(cx + Math.cos(ang) * (r - 4), cy + Math.sin(ang) * (r - 4));
+            ctx.moveTo(cx + Math.cos(ang) * 32, cy + Math.sin(ang) * 32);
+            ctx.lineTo(cx + Math.cos(ang) * (r - 6), cy + Math.sin(ang) * (r - 6));
             ctx.stroke();
         }
 
-        // Dark central superlaser emitter hub
-        const hubGrad = ctx.createRadialGradient(cx - 5, cy - 5, 3, cx, cy, 22);
-        hubGrad.addColorStop(0.0, '#3a3e42');
-        hubGrad.addColorStop(0.6, '#1f2226');
-        hubGrad.addColorStop(1.0, '#121416');
+        // Sharp deep dark concave shadow (#16181c) cast by the right rim across the RIGHT ~55% of the bowl (1:1 photo match!)
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r - 4, 0, Math.PI * 2);
+        ctx.clip();
+        const shadowGrad = ctx.createRadialGradient(cx + 126, cy - 16, 25, cx + 126, cy - 16, 218);
+        shadowGrad.addColorStop(0.00, 'rgba(22, 24, 28, 0.97)');
+        shadowGrad.addColorStop(0.72, 'rgba(18, 20, 24, 0.94)');
+        shadowGrad.addColorStop(0.88, 'rgba(22, 24, 28, 0.65)');
+        shadowGrad.addColorStop(1.00, 'rgba(22, 24, 28, 0.00)');
+        ctx.fillStyle = shadowGrad;
+        ctx.beginPath();
+        ctx.arc(cx + 120, cy - 10, 220, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Dark central superlaser emitter hub straddling the light/shadow boundary
+        const hubGrad = ctx.createRadialGradient(cx - 8, cy - 6, 4, cx, cy, 34);
+        hubGrad.addColorStop(0.0, '#484c52');
+        hubGrad.addColorStop(0.55, '#202226');
+        hubGrad.addColorStop(1.0, '#101214');
         ctx.fillStyle = hubGrad;
         ctx.beginPath();
-        ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
         ctx.fill();
 
-        // Crisp dark outer rim + bright metallic inner bevel ring
-        ctx.strokeStyle = '#181a1d';
-        ctx.lineWidth = 5;
+        // Crisp dark outer crater rim + bright sunlit metallic inner bevel
+        ctx.strokeStyle = '#141619';
+        ctx.lineWidth = 8;
         ctx.beginPath();
-        ctx.arc(cx, cy, r - 2.5, 0, Math.PI * 2);
+        ctx.arc(cx, cy, r - 4, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(205, 208, 212, 0.65)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(224, 228, 232, 0.85)';
+        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(cx, cy, r - 6, 0, Math.PI * 2);
+        ctx.arc(cx, cy, r - 10, 0, Math.PI * 2);
         ctx.stroke();
 
         const tex = new THREE.CanvasTexture(canvas);
@@ -1395,11 +1414,13 @@
         const radius = DS_BASE_RADIUS;
         const dsTex = createDeathStarHullTexture();
         const dishTex = createSuperlaserDishTexture();
+        // Upper-right front hemisphere straddling the light/shadow terminator (exact photo placement!)
+        const dishNormal = new THREE.Vector3(0.42, 0.36, 0.83).normalize();
+        const dishCosOuter = Math.cos(0.245);
+        const dishCosInner = Math.cos(0.215);
 
-        // 1. ONE SOLID Armored Neutral-Gray Death Star Sphere with a REAL CARVED-IN GROOVE (חריץ) from equator (middle) UP to top!
-        // Rotate by PI/2 around Z BEFORE carving so latitude rings run strictly at constant X (razor-straight canyon walls & zero north-pole rings!)
-        const sphereGeo = new THREE.SphereGeometry(radius, 72, 96);
-        sphereGeo.rotateZ(Math.PI / 2);
+        // 1. ONE SOLID Death Star Sphere (higher 128 vertical rings for razor-thin crisp equatorial slit, NO puffy shoulders!)
+        const sphereGeo = new THREE.SphereGeometry(radius, 96, 128);
 
         const posAttr = sphereGeo.attributes && sphereGeo.attributes.position;
         if (posAttr && posAttr.array) {
@@ -1409,27 +1430,33 @@
                 const vx = posAttr.getX(i);
                 const vy = posAttr.getY(i);
                 const vz = posAttr.getZ(i);
-                const absX = Math.abs(vx);
+                const absY = Math.abs(vy);
                 const rOrig = Math.hypot(vx, vy, vz) || radius;
+                const nx = vx / rOrig, ny = vy / rOrig, nz = vz / rOrig;
 
-                // Front-upper meridian groove from middle equator (y >= -6, z > -10) straight UP to top (y = +R, z = 0)
-                const merMask = smootherstep((vy + 6) / 10) * smootherstep((vz + 10) / 20);
                 let targetR = rOrig;
                 let cr = 1.0, cg = 1.0, cb = 1.0;
 
-                if (merMask > 0.001 && absX <= 26.5) {
-                    // Groove depth profile: flat recessed floor for |x| <= 19, sharp recessed walls 19..24.5
-                    const wallT = 1 - smootherstep((absX - 18.5) / 6.0);
-                    const depth = 18.0 * merMask * wallT;
-                    targetR = rOrig - depth;
+                // (a) Razor-thin crisp carved HORIZONTAL equatorial slit right across y=0 (|y| <= 7.5, floor <= 4.5)
+                if (absY <= 8.0) {
+                    const eqWallT = 1 - smootherstep((absY - 4.2) / 3.5);
+                    const depth = 14.0 * eqWallT;
+                    targetR = Math.min(targetR, rOrig - depth);
 
-                    // Neutral dark steel gray canyon interior & walls (#363a3f floor, #585c62 walls — ZERO blue tint!)
-                    const floorT = (1 - smootherstep((absX - 17.5) / 3.5)) * merMask;
-                    const wallShadeT = wallT * merMask;
-                    cr = lerp(1.0, lerp(0.56, 0.34, floorT), wallShadeT);
-                    cg = lerp(1.0, lerp(0.58, 0.36, floorT), wallShadeT);
-                    cb = lerp(1.0, lerp(0.60, 0.38, floorT), wallShadeT);
+                    const eqFloorT = 1 - smootherstep((absY - 3.6) / 2.2);
+                    cr = lerp(1.0, lerp(0.42, 0.14, eqFloorT), eqWallT);
+                    cg = lerp(1.0, lerp(0.43, 0.15, eqFloorT), eqWallT);
+                    cb = lerp(1.0, lerp(0.45, 0.17, eqFloorT), eqWallT);
+                }
 
+                // (b) Recessed 3D crater pocket behind the upper-right Superlaser Dish (zero hull bleed-through!)
+                const dishDot = nx * dishNormal.x + ny * dishNormal.y + nz * dishNormal.z;
+                if (dishDot > dishCosOuter) {
+                    const pocketT = smootherstep((dishDot - dishCosOuter) / (dishCosInner - dishCosOuter));
+                    targetR = Math.min(targetR, rOrig - 18.0 * pocketT);
+                }
+
+                if (targetR < rOrig - 1e-4) {
                     const scaleR = targetR / rOrig;
                     posAttr.setXYZ(i, vx * scaleR, vy * scaleR, vz * scaleR);
                 }
@@ -1451,100 +1478,113 @@
             map: dsTex,
             bumpMap: dsTex,
             bumpScale: 1.8,
-            color: 0xd8dce0,
+            color: 0xffffff,
             vertexColors: true,
-            roughness: 0.78,
-            metalness: 0.34,
+            roughness: 0.88,
+            metalness: 0.14,
+            envMapIntensity: 0.04,
             transparent: true,
             opacity: 1.0,
             fog: false
         });
         deathStarFadeMats.push({ mat: sphereMat, baseOpacity: 1.0 });
-        const solidSphere = new THREE.Mesh(sphereGeo, sphereMat);
-        dsGroup.add(solidSphere);
+        dsGroup.add(new THREE.Mesh(sphereGeo, sphereMat));
 
-        // 2. Crisp Thin Dark Equatorial Trench Seam + Smooth Lighter Armor Collars (matching photo!)
-        const eqBandGeo = new THREE.TorusGeometry(radius - 0.5, 2.0, 8, 72);
-        eqBandGeo.rotateX(Math.PI / 2);
-        const eqBandMat = new THREE.MeshStandardMaterial({
-            color: 0x151719,
-            roughness: 0.88,
-            metalness: 0.45,
-            transparent: true,
-            opacity: 1.0,
-            fog: false
-        });
-        deathStarFadeMats.push({ mat: eqBandMat, baseOpacity: 1.0 });
-        dsGroup.add(new THREE.Mesh(eqBandGeo, eqBandMat));
+        // 2. Crisp Pinpoint Emissive White/Warm-White City Lights dotted inside the Horizontal Equatorial Slit (ZERO solid gray rail!)
+        if (typeof THREE.Points === 'function' && typeof THREE.BufferGeometry === 'function' && typeof THREE.BufferAttribute === 'function' && typeof THREE.PointsMaterial === 'function') {
+            const numDots = 240;
+            const dotPos = new Float32Array(numDots * 3);
+            let lSeed = 770525;
+            for (let i = 0; i < numDots; i++) {
+                lSeed = (lSeed * 16807) % 2147483647;
+                const u1 = (lSeed - 1) / 2147483646;
+                lSeed = (lSeed * 16807) % 2147483647;
+                const u2 = (lSeed - 1) / 2147483646;
+                const ang = (i / numDots) * Math.PI * 2 + (u1 - 0.5) * 0.018;
+                const rDot = radius - 6.5;
+                dotPos[i * 3] = Math.cos(ang) * rDot;
+                dotPos[i * 3 + 1] = (u2 - 0.5) * 2.8;
+                dotPos[i * 3 + 2] = Math.sin(ang) * rDot;
+            }
+            const dotGeo = new THREE.BufferGeometry();
+            dotGeo.setAttribute('position', new THREE.BufferAttribute(dotPos, 3));
+            const dotMat = new THREE.PointsMaterial({
+                color: 0xf6f6ee,
+                size: 2.4,
+                sizeAttenuation: true,
+                transparent: true,
+                opacity: 0.92,
+                fog: false
+            });
+            deathStarFadeMats.push({ mat: dotMat, baseOpacity: 0.92 });
+            dsGroup.add(new THREE.Points(dotGeo, dotMat));
+        }
 
-        const eqCollarGeo = new THREE.TorusGeometry(radius - 0.8, 1.3, 6, 72);
-        eqCollarGeo.rotateX(Math.PI / 2);
-        const eqCollarMat = new THREE.MeshStandardMaterial({
-            color: 0xb2b6ba,
-            roughness: 0.72,
-            metalness: 0.32,
-            transparent: true,
-            opacity: 1.0,
-            fog: false
-        });
-        deathStarFadeMats.push({ mat: eqCollarMat, baseOpacity: 1.0 });
-        const upperCollar = new THREE.Mesh(eqCollarGeo, eqCollarMat);
-        upperCollar.position.y = 4.2;
-        dsGroup.add(upperCollar);
-        const lowerCollar = new THREE.Mesh(eqCollarGeo, eqCollarMat);
-        lowerCollar.position.y = -4.2;
-        dsGroup.add(lowerCollar);
-
-        // 3. Authentic Concave Shaded Metallic Superlaser Crater/Dish on the UPPER-RIGHT Front Hemisphere (matching photo!)
+        // 3. Authentic Upper-Right Concave Superlaser Crater/Dish straddling the terminator (ZERO hull bleed-through!)
         const dishPivot = new THREE.Group();
-        const dishNormal = new THREE.Vector3(0.46, 0.44, 0.77).normalize();
-        dishPivot.position.copy(dishNormal).multiplyScalar(radius - 6.5);
+        dishPivot.position.copy(dishNormal).multiplyScalar(radius - 6.8);
         dishPivot.lookAt(dishNormal.clone().multiplyScalar(radius + 140));
 
-        const dishBowlMat = new THREE.MeshStandardMaterial({
+        const dishBowlMat = new THREE.MeshBasicMaterial({
             map: dishTex,
             color: 0xffffff,
-            roughness: 0.70,
-            metalness: 0.36,
             side: THREE.DoubleSide,
             transparent: true,
             opacity: 1.0,
             fog: false
         });
         deathStarFadeMats.push({ mat: dishBowlMat, baseOpacity: 1.0 });
-        const dishBowl = new THREE.Mesh(new THREE.CircleGeometry(62, 40), dishBowlMat);
+        const dishBowl = new THREE.Mesh(new THREE.CircleGeometry(60, 40), dishBowlMat);
         dishPivot.add(dishBowl);
 
         const dishRimMat = new THREE.MeshStandardMaterial({
-            color: 0x9fa3a8,
-            roughness: 0.64,
-            metalness: 0.42,
+            color: 0xb0b4b8,
+            roughness: 0.72,
+            metalness: 0.22,
+            envMapIntensity: 0.06,
             side: THREE.DoubleSide,
             transparent: true,
             opacity: 1.0,
             fog: false
         });
         deathStarFadeMats.push({ mat: dishRimMat, baseOpacity: 1.0 });
-        const dishRim = new THREE.Mesh(new THREE.RingGeometry(59.5, 63.5, 40), dishRimMat);
-        dishRim.position.z = 0.6;
+        const dishRim = new THREE.Mesh(new THREE.RingGeometry(57.0, 61.5, 40), dishRimMat);
+        dishRim.position.z = 0.8;
         dishPivot.add(dishRim);
+
+        // Dark central emitter hub
+        const hubGeo = new THREE.CylinderGeometry(8.5, 12.0, 7.0, 16);
+        hubGeo.rotateX(Math.PI / 2);
+        const hubMat = new THREE.MeshStandardMaterial({
+            color: 0x1e2024,
+            roughness: 0.68,
+            metalness: 0.30,
+            envMapIntensity: 0.06,
+            transparent: true,
+            opacity: 1.0,
+            fog: false
+        });
+        deathStarFadeMats.push({ mat: hubMat, baseOpacity: 1.0 });
+        const emitterHub = new THREE.Mesh(hubGeo, hubMat);
+        emitterHub.position.z = 2.8;
+        dishPivot.add(emitterHub);
 
         dsGroup.add(dishPivot);
 
-        // 4. Subtle Neutral-Gray Atmospheric Rim Halo Sprite behind the Death Star (zero blue tint!)
+        // 4. Subtle neutral-charcoal rim halo behind Death Star (zero blue tint!)
         deathStarHaloMat = null;
         if (cfg && cfg.fireGlowTex) {
             deathStarHaloMat = new THREE.SpriteMaterial({
                 map: cfg.fireGlowTex,
-                color: 0x84888e,
+                color: 0x6e7278,
                 transparent: true,
-                opacity: 0.14,
+                opacity: 0.08,
                 blending: THREE.AdditiveBlending,
                 depthWrite: false,
                 fog: false
             });
             const halo = new THREE.Sprite(deathStarHaloMat);
-            halo.scale.set(radius * 2.65, radius * 2.65, 1);
+            halo.scale.set(radius * 2.5, radius * 2.5, 1);
             halo.position.set(0, 0, -40);
             dsGroup.add(halo);
         }
@@ -1891,11 +1931,50 @@
         }
     }
 
+    function captureSceneLights() {
+        if (savedSceneLights.length > 0 || !cfg || !cfg.scene || !cfg.scene.children) return;
+        for (let i = 0; i < cfg.scene.children.length; i++) {
+            const obj = cfg.scene.children[i];
+            if (obj && obj !== introGroup && (obj.isLight || typeof obj.intensity === 'number')) {
+                savedSceneLights.push({ light: obj, origIntensity: obj.intensity });
+            }
+        }
+    }
+
+    function applySpaceSceneLighting(wallElapsed) {
+        // Temporarily dim game.js's left-side dirLight/ambient/hemi during Death Star space acts (3.4s..22.7s)
+        // so ONLY our dramatic RIGHT-side sunlight lights the Death Star (right 35% bright crescent, left 65% dark charcoal!)
+        const rampIn = smootherstep((wallElapsed - 3.2) / 0.8);
+        const rampOut = 1 - smootherstep((wallElapsed - 22.6) / 1.0);
+        const spaceEnv = rampIn * rampOut;
+        const gameLightScale = lerp(1.0, 0.05, spaceEnv);
+        for (let i = 0; i < savedSceneLights.length; i++) {
+            const entry = savedSceneLights[i];
+            entry.light.intensity = entry.origIntensity * gameLightScale;
+        }
+        if (spaceKeyLight) {
+            spaceKeyLight.visible = spaceEnv > 0.01;
+            spaceKeyLight.intensity = 2.55 * spaceEnv;
+        }
+        if (spaceAmbientLight) {
+            spaceAmbientLight.visible = spaceEnv > 0.01;
+            spaceAmbientLight.intensity = 0.24 * spaceEnv;
+        }
+    }
+
+    function restoreSceneLights() {
+        for (let i = 0; i < savedSceneLights.length; i++) {
+            const entry = savedSceneLights[i];
+            entry.light.intensity = entry.origIntensity;
+        }
+        if (spaceKeyLight) spaceKeyLight.visible = false;
+        if (spaceAmbientLight) spaceAmbientLight.visible = false;
+    }
+
     function updateDeathStarSphere(tSec, wallElapsed) {
         if (!deathStarSphere) return;
-        // Hidden during Yavin 4 takeoff (wall < 3.8s), grows dead-center as ONE SOLID sphere with surface trench
-        // from middle -> top, then rotates forward (rotX: 0 -> -PI/2) as Luke climbs into the trench & levels out straight!
-        if (wallElapsed < ACT1_WALL_END - 1e-4 || wallElapsed >= DS_HIDE_WALL) {
+        // Hidden during Yavin 4 takeoff (wall < 3.8s) AND hidden cleanly once Luke & camera are INSIDE trenchSegments (wall >= 22.7s)!
+        if (wallElapsed < ACT1_WALL_END - 1e-4 || wallElapsed >= TRENCH_CROSSOVER_WALL - 1e-4) {
             deathStarSphere.visible = false;
             return;
         }
@@ -1904,9 +1983,9 @@
         const ds = evalDeathStarPose(tSec);
         deathStarSphere.position.set(ds.x, ds.y, ds.z);
         deathStarSphere.scale.setScalar(ds.scale);
-        deathStarSphere.rotation.set(ds.rotX, 0, 0);
+        deathStarSphere.rotation.set(ds.rotX, 0, ds.rotZ);
 
-        // Smooth fade-in at wall=3.8s -> 4.45s; stays at FULL opacity (1.0) all the way until Luke is inside straight trench!
+        // Smooth fade-in at wall=3.8s -> 4.45s; stays at FULL opacity (1.0) right into the equatorial trench!
         const dsAlpha = smootherstep((wallElapsed - ACT1_WALL_END) / 0.65);
         for (let i = 0; i < deathStarFadeMats.length; i++) {
             const entry = deathStarFadeMats[i];
@@ -1914,7 +1993,7 @@
         }
         if (deathStarHaloMat) {
             const haloFadeOut = 1 - smootherstep((tSec - 7.5) / 2.0);
-            deathStarHaloMat.opacity = 0.14 * dsAlpha * haloFadeOut;
+            deathStarHaloMat.opacity = 0.08 * dsAlpha * haloFadeOut;
         }
     }
 
@@ -2292,10 +2371,21 @@
         yavinGroup = buildYavin4Base();
         introGroup.add(yavinGroup);
 
-        // 2. Distant Death Star Sphere (Intro-Only)
+        // 2. Distant Death Star Sphere (Intro-Only) + Dramatic RIGHT-Side Sunlight Key Light + Very Dim Neutral Space Ambient!
         deathStarSphere = buildDistantDeathStar();
         deathStarSphere.visible = false;
         introGroup.add(deathStarSphere);
+
+        spaceKeyLight = new THREE.DirectionalLight(0xfffdf8, 2.55);
+        spaceKeyLight.position.set(680, 50, 145);
+        spaceKeyLight.visible = false;
+        introGroup.add(spaceKeyLight);
+
+        if (typeof THREE.AmbientLight === 'function') {
+            spaceAmbientLight = new THREE.AmbientLight(0x1a1c1f, 0.24);
+            spaceAmbientLight.visible = false;
+            introGroup.add(spaceAmbientLight);
+        }
 
         // 3. Luke Skywalker's Red 5 X-Wing
         lukeShip = cfg && typeof cfg.buildXWing === 'function'
@@ -2330,6 +2420,7 @@
             cfg = options || {};
             phase = 'IDLE';
             captureOriginalFog();
+            captureSceneLights();
             collectTrenchMaterials();
             buildIntroActors();
             resetSceneActors();
@@ -2417,29 +2508,31 @@
             // 3. Spherical Yavin 4 Globe Recession, Golden Sky Fade -> Starry Space & Fog Blend
             updateAtmosphericEnvironment(tClamped, camPos);
 
-            // 4. ONE SOLID Death Star Sphere (3.8s..24.8s) with equator->top surface trench -> rotates smoothly into straight trenchSegments (23.2s..25.5s)!
+            // 4. Dramatic RIGHT-side Space Lighting + Solid Death Star (3.8s..22.7s) -> Clean Interior Crossover Into Opaque Trench (22.7s..25.5s, ZERO floating trench!)
+            applySpaceSceneLighting(wallClamped);
             updateDeathStarSphere(tClamped, wallClamped);
-            const showTrench = wallClamped >= TRENCH_HANDOFF_WALL - 1e-4;
-            const trenchAlpha = showTrench ? smootherstep((wallClamped - TRENCH_HANDOFF_WALL) / 0.65) : 0.0;
-            setTrenchVisible(showTrench, 0.0, trenchAlpha);
+            const showTrench = wallClamped >= TRENCH_CROSSOVER_WALL - 1e-4;
+            setTrenchVisible(showTrench, 0.0, 1.0);
 
             const starScrollSpeed = evalForwardSpeed(tClamped) * 0.86 * smootherstep((tClamped - 1.5) / 1.6);
             const trenchScrollSpeed = showTrench ? 178 : 0;
             scrollEnvironment(safeDt, trenchScrollSpeed, starScrollSpeed);
 
-            // 5. Luke's Red 5 X-Wing: pitches UPWARD (+0.28..+0.34 rad) entering the middle trench going up (22.0s..23.2s), then levels out straight (pitch -> 0) inside trench!
+            // 5. Luke's Red 5 X-Wing: banks smoothly (~80° roll) right INTO the horizontal equatorial trench (22.0s..23.6s), then levels out straight (roll=0, pitch=0) inside trench!
             const lukePos = evalVec3Spline(LUKE_SPLINE, tClamped);
             const lukeAtt = evalShipAttitude(function (ts) {
                 return evalVec3Spline(LUKE_SPLINE, ts);
             }, tClamped, 0.55);
-            const climbPitchPulse = Math.sin(clamp01((wallClamped - 21.8) / 2.2) * Math.PI) * 0.30;
-            const finalLukePitch = clamp(lukeAtt.pitch + climbPitchPulse, -0.35, 0.42);
+            const bankPulse = Math.sin(clamp01((wallClamped - 21.8) / 2.2) * Math.PI) * 1.15;
+            const entryPitchPulse = Math.sin(clamp01((wallClamped - 21.8) / 2.2) * Math.PI) * 0.16;
+            const finalLukePitch = clamp(lukeAtt.pitch + entryPitchPulse, -0.35, 0.35);
+            const finalLukeRoll = lukeAtt.roll + bankPulse;
 
             if (lukeShip) {
                 // Hide Red 5 exterior right as camera glides cleanly inside the cockpit canopy (13.15s)
                 lukeShip.visible = tClamped < 13.15;
                 lukeShip.position.set(lukePos.x, lukePos.y, lukePos.z);
-                lukeShip.rotation.set(finalLukePitch, lukeAtt.yaw, lukeAtt.roll);
+                lukeShip.rotation.set(finalLukePitch, lukeAtt.yaw, finalLukeRoll);
             }
 
             // 6. Allied Rebel Squadron (Runway Takeoff -> V-Formation -> C² Staggered Peel-Off)
@@ -2470,6 +2563,7 @@
                 phase = 'READY_FOR_START';
                 clearTransientEffects();
                 restoreOriginalFog();
+                restoreSceneLights();
 
                 if (yavinGroup) yavinGroup.visible = false;
                 if (yavinSkyDome) yavinSkyDome.visible = false;
@@ -2504,12 +2598,14 @@
             phase = 'INACTIVE';
             clearTransientEffects();
             restoreOriginalFog();
+            restoreSceneLights();
 
             if (introGroup) introGroup.visible = false;
             if (yavinGroup) yavinGroup.visible = false;
             if (yavinSkyDome) yavinSkyDome.visible = false;
             if (yavinSunLight) yavinSunLight.visible = false;
             if (yavinHemiLight) yavinHemiLight.visible = false;
+            if (spaceKeyLight) spaceKeyLight.visible = false;
             if (deathStarSphere) deathStarSphere.visible = false;
             if (lukeShip) lukeShip.visible = false;
             allies.forEach(a => { a.mesh.visible = false; });

@@ -548,18 +548,18 @@ function createRealisticLaserBolt(glowHex, length = 6.5, coreRadius = 0.085) {
     return group;
 }
 
-// Lighting (Crisp Neutral Star Wars Episode IV Death Star Trench Lighting — ZERO Blue Cast!)
-const ambientLight = new THREE.AmbientLight(0x5a5e64, 0.36);
+// Lighting (Harsh Overhead Star Wars Episode IV Trench Sunlight — Crisp Upper Edge, Deep Shadow Near Floor!)
+const ambientLight = new THREE.AmbientLight(0x36393f, 0.24);
 scene.add(ambientLight);
 
-const hemiLight = new THREE.HemisphereLight(0x8e9298, 0x16181c, 0.28);
+const hemiLight = new THREE.HemisphereLight(0xa2a6ac, 0x090a0d, 0.22);
 scene.add(hemiLight);
 
-const dirLight = new THREE.DirectionalLight(0xfff4e6, 1.15);
-dirLight.position.set(-75, 58, 30); // Illuminates right trench wall & steel greebles with movie-accurate gray contrast
+const dirLight = new THREE.DirectionalLight(0xfff5e8, 1.35);
+dirLight.position.set(-52, 82, 20); // Harsh overhead sunlight highlighting upper trench walls & steel greebles!
 scene.add(dirLight);
 
-const rimLight = new THREE.DirectionalLight(0xd2d6dc, 0.34);
+const rimLight = new THREE.DirectionalLight(0xd0d4da, 0.30);
 rimLight.position.set(45, 25, -40);
 scene.add(rimLight);
 
@@ -658,49 +658,64 @@ function createDeathStarGreebleTexture() {
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
 
-    // Authentic Episode IV neutral battleship-gray Death Star steel plating (matches reference photo!)
-    ctx.fillStyle = '#404347';
+    // Crisp dark Imperial steel machinery plating (Episode IV architectural panels, vents & conduits — zero noisy granite!)
+    ctx.fillStyle = '#2c2f34';
     ctx.fillRect(0, 0, 512, 512);
 
-    for (let y = 0; y < 512; y += 32) {
-        for (let x = 0; x < 512; x += 32) {
-            const v = 98 + Math.floor(Math.random() * 62);
-            ctx.fillStyle = `rgb(${v}, ${v}, ${v + 1})`;
-            ctx.fillRect(x + 2, y + 2, 28, 28);
+    // Deterministic structured steel armor modules
+    let seed = 42;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
-            // Subtle crisp steel highlight & shadow bevel
-            ctx.fillStyle = 'rgba(235, 237, 240, 0.15)';
-            ctx.fillRect(x + 2, y + 2, 28, 2);
-            ctx.fillStyle = 'rgba(22, 24, 28, 0.36)';
-            ctx.fillRect(x + 2, y + 28, 28, 2);
+    for (let y = 0; y < 512; y += 64) {
+        for (let x = 0; x < 512; x += 64) {
+            const baseV = 78 + Math.floor(rnd() * 34); // Clean dark-to-mid steel (#4e..#70)
+            ctx.fillStyle = `rgb(${baseV}, ${baseV + 1}, ${baseV + 3})`;
+            ctx.fillRect(x + 2, y + 2, 60, 60);
 
-            // Micro rivets on corners
-            ctx.fillStyle = 'rgba(215, 218, 222, 0.25)';
-            ctx.fillRect(x + 4, y + 4, 2, 2);
-            ctx.fillRect(x + 26, y + 4, 2, 2);
+            // Top-left specular chamfer & bottom-right deep shadow recess
+            ctx.fillStyle = 'rgba(235, 238, 242, 0.18)';
+            ctx.fillRect(x + 2, y + 2, 60, 2);
+            ctx.fillRect(x + 2, y + 2, 2, 60);
+            ctx.fillStyle = 'rgba(12, 14, 17, 0.48)';
+            ctx.fillRect(x + 2, y + 60, 60, 2);
+            ctx.fillRect(x + 60, y + 2, 2, 60);
 
-            // Recessed dark industrial vents/louvers
-            if (Math.random() < 0.34) {
-                ctx.fillStyle = '#202226';
-                ctx.fillRect(x + 6, y + 8, 18, 5);
-                ctx.fillRect(x + 6, y + 17, 18, 4);
+            // Sub-divided machinery sub-panels
+            const subV = baseV + (rnd() > 0.5 ? 14 : -12);
+            ctx.fillStyle = `rgb(${subV}, ${subV + 1}, ${subV + 2})`;
+            if (rnd() > 0.45) {
+                ctx.fillRect(x + 8, y + 8, 22, 46);
+                ctx.fillRect(x + 34, y + 8, 22, 20);
+                ctx.fillRect(x + 34, y + 32, 22, 22);
+            } else {
+                ctx.fillRect(x + 8, y + 8, 48, 20);
+                ctx.fillRect(x + 8, y + 32, 22, 22);
+                ctx.fillRect(x + 34, y + 32, 22, 22);
             }
-            // Subtle warm-white technical indicator specks
-            if (Math.random() < 0.06) {
-                ctx.fillStyle = '#e5e2d8';
-                ctx.fillRect(x + 12, y + 13, 5, 3);
+
+            // Sharp dark recessed cooling louvers & vertical conduit slots
+            if (rnd() < 0.55) {
+                ctx.fillStyle = '#181a1e';
+                for (let ly = 0; ly < 3; ly++) {
+                    ctx.fillRect(x + 12, y + 12 + ly * 6, 14, 3);
+                }
+            }
+            if (rnd() < 0.40) {
+                ctx.fillStyle = '#14161a';
+                ctx.fillRect(x + 38, y + 36, 14, 14);
+                ctx.fillStyle = '#484c52';
+                ctx.fillRect(x + 41, y + 39, 8, 8);
+            }
+            // Subtle warm technical indicator pip
+            if (rnd() < 0.14) {
+                ctx.fillStyle = '#e8e4d4';
+                ctx.fillRect(x + 48, y + 14, 4, 2);
             }
         }
     }
 
-    // Industrial grime & oil weathering streaks (neutral charcoal)
-    for (let i = 0; i < 65; i++) {
-        ctx.fillStyle = `rgba(24, 26, 30, ${0.12 + Math.random() * 0.18})`;
-        ctx.fillRect(Math.random() * 512, Math.random() * 512, 3 + Math.random() * 16, 16 + Math.random() * 64);
-    }
-
-    // Deep panel seam grooves
-    ctx.strokeStyle = '#25272b';
+    // Crisp dark architectural seam grid + twin horizontal conduit channels
+    ctx.strokeStyle = '#16181c';
     ctx.lineWidth = 3;
     for (let i = 0; i <= 512; i += 64) {
         ctx.beginPath();
@@ -712,6 +727,9 @@ function createDeathStarGreebleTexture() {
         ctx.lineTo(i, 512);
         ctx.stroke();
     }
+    ctx.fillStyle = 'rgba(20, 22, 26, 0.55)';
+    ctx.fillRect(0, 126, 512, 5);
+    ctx.fillRect(0, 382, 512, 5);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
@@ -895,8 +913,13 @@ function getXWingMergedGeos(isPlayerCockpit) {
         arr.push(geo);
     }
 
-    // 1. Rear Engine Block + Tapered Hexagonal Nose Fuselage + Razor-Sharp Pointed Nose Cone
+    // 1. Rear Engine Block + Detailed Dark Mechanical Rear Bulkhead & Vent Ribs + Tapered Nose
     pushGeo(hullGeos, new THREE.BoxGeometry(1.42, 0.96, 2.7), 0, -0.05, 0.8);
+    // Dark recessed rear fuselage bulkhead + radiator vent slats so wingmen look detailed from behind!
+    pushGeo(darkGeos, new THREE.BoxGeometry(1.16, 0.72, 0.18), 0, -0.05, 2.18);
+    pushGeo(cannonGeos, new THREE.BoxGeometry(0.92, 0.10, 0.24), 0,  0.16, 2.22);
+    pushGeo(cannonGeos, new THREE.BoxGeometry(0.92, 0.10, 0.24), 0, -0.05, 2.22);
+    pushGeo(cannonGeos, new THREE.BoxGeometry(0.92, 0.10, 0.24), 0, -0.26, 2.22);
 
     if (!isPlayerCockpit) {
         const fuselageGeo = new THREE.CylinderGeometry(0.24, 0.72, 6.8, 6);
@@ -1013,10 +1036,18 @@ function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayer
         _xwingSharedMats.canopyGlassMat = new THREE.MeshLambertMaterial({ color: 0x101824 });
         _xwingSharedMats.cannonMat = new THREE.MeshLambertMaterial({ color: 0xc2c7ce });
         _xwingSharedMats.r2SilverMat = new THREE.MeshLambertMaterial({ color: 0xd8dee6 });
-        _xwingSharedMats.tipGlowMat = new THREE.MeshBasicMaterial({ color: 0x00e676 });
-        _xwingSharedMats.engineGlowMat = new THREE.MeshBasicMaterial({ color: 0xff4081 });
+        _xwingSharedMats.tipGlowMat = new THREE.MeshBasicMaterial({ color: 0xff3d2e }); // Iconic Star Wars RED cannon tips!
+        _xwingSharedMats.engineGlowMat = new THREE.MeshBasicMaterial({ color: 0xff9a6e });
+        _xwingSharedMats.engineHaloMat = new THREE.SpriteMaterial({
+            map: fireGlowTex,
+            color: 0xff4d7a,
+            transparent: true,
+            opacity: 0.88,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
     }
-    const { hullMat, darkHullMat, canopyGlassMat, cannonMat, r2SilverMat, tipGlowMat, engineGlowMat } = _xwingSharedMats;
+    const { hullMat, darkHullMat, canopyGlassMat, cannonMat, r2SilverMat, tipGlowMat, engineGlowMat, engineHaloMat } = _xwingSharedMats;
     let stripeMat = _xwingStripeMats.get(stripeHex);
     if (!stripeMat) {
         stripeMat = new THREE.MeshLambertMaterial({ color: stripeHex });
@@ -1038,6 +1069,15 @@ function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayer
     if (trackGlows) {
         engineGlowMeshes.push(glowMesh);
     }
+    // Hot additive incandescent orange-pink engine thruster cores on external X-Wings (wingmen & fleet!)
+    if (!isPlayerCockpit) {
+        geos.glowLocalPositions.forEach(p => {
+            const halo = new THREE.Sprite(engineHaloMat);
+            halo.position.set(p.x, p.y, p.z + 0.16);
+            halo.scale.set(1.18, 1.18, 1);
+            xwing.add(halo);
+        });
+    }
 
     if (isPlayerCockpit) {
         geos.tipLocalPositions.forEach(p => {
@@ -1048,7 +1088,7 @@ function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayer
 
             const flashMat = new THREE.SpriteMaterial({
                 map: fireGlowTex,
-                color: 0x00ff88,
+                color: 0xff3322, // Iconic Episode IV crimson-RED X-Wing muzzle flash!
                 transparent: true,
                 opacity: 0,
                 blending: THREE.AdditiveBlending,
@@ -1413,43 +1453,33 @@ function createXWingCockpitModels() {
     const xwing = buildSingleXWingMesh(0xa82824, true, true);
     xwing.position.set(0, -0.58, 10.65);
 
-    // Blue Jet Stream Around the Spaceship (סילון כחול מסביב לחללית — visible around the nose & wings during 3-second SHIFT evasion!)
+    // Sleek Peripheral Blue-White Afterburner Warp Streaks during 3-second SHIFT evasion (keeps center viewport 100% clear!)
     const jetStreamGroup = new THREE.Group();
     const jetOuterMat = new THREE.MeshBasicMaterial({
-        color: 0x00b0ff,
+        color: 0x5cc8ff,
         transparent: true,
-        opacity: 0.72
-    });
-    const jetInnerMat = new THREE.MeshBasicMaterial({
-        color: 0x80d8ff,
-        transparent: true,
-        opacity: 0.88
+        opacity: 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
     });
     const jetStreakMat = new THREE.MeshBasicMaterial({
-        color: 0x2979ff,
+        color: 0xc2ecff,
         transparent: true,
-        opacity: 0.68
+        opacity: 0.28,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
     });
 
-    // Aerodynamic Blue Jet Slipstream Streaks streaking past the cockpit & nose
-    for (let i = 0; i < 10; i++) {
-        const angle = (i / 10) * Math.PI * 2;
-        const rx = Math.cos(angle) * 2.4;
-        const ry = Math.sin(angle) * 1.45;
-        const streakGeo = new THREE.CylinderGeometry(0.04, 0.14, 10.5, 8);
-        streakGeo.rotateX(Math.PI / 2);
+    const streakGeo = new THREE.CylinderGeometry(0.014, 0.042, 12.0, 6);
+    streakGeo.rotateX(Math.PI / 2);
+    for (let i = 0; i < 12; i++) {
+        const angle = (i / 12) * Math.PI * 2;
+        const rx = Math.cos(angle) * 3.85;
+        const ry = Math.sin(angle) * 2.25;
         const streak = new THREE.Mesh(streakGeo, i % 2 === 0 ? jetOuterMat : jetStreakMat);
-        streak.position.set(rx, ry, -4.5);
+        streak.position.set(rx, ry, -5.2);
         jetStreamGroup.add(streak);
     }
-
-    // Blue Jet Vortex Rings ahead of the nose
-    [-6.2, -3.4].forEach(zPos => {
-        const ringGeo = new THREE.TorusGeometry(1.85, 0.055, 10, 24);
-        const ring = new THREE.Mesh(ringGeo, jetInnerMat);
-        ring.position.set(0, 0, zPos);
-        jetStreamGroup.add(ring);
-    });
 
     jetStreamGroup.visible = false;
     xwing.add(jetStreamGroup);
@@ -1538,11 +1568,11 @@ const SEGMENT_LENGTH = 25;
 const NUM_SEGMENTS = 20;
 const TRENCH_WRAP_Z = 75; // Extends behind/under the high aerial intro camera with lean 60fps segment count!
 
-// Lightweight Lambert materials in authentic neutral battleship-gray matching the Death Star photo (60 trench draw calls total!)
-const wallMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0xa4a8ad });
-const panelMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0x767a80 });
-const surfaceDeckMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0xb4b8bc });
-const darkGreebleMat = new THREE.MeshLambertMaterial({ color: 0x3b3f45 });
+// Lightweight Lambert materials in crisp Episode IV Imperial steel gray (darker floor/machinery contrast, 60 trench draw calls!)
+const wallMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0xa2a6ac });
+const panelMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0x62666d });
+const surfaceDeckMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex, color: 0xb6babf });
+const darkGreebleMat = new THREE.MeshLambertMaterial({ color: 0x34383e });
 const floorStreakMat = new THREE.MeshBasicMaterial({ color: 0xd7dde6 });
 
 function createTrenchSegment(zPos, segIndex = 0) {
@@ -1560,8 +1590,8 @@ function createTrenchSegment(zPos, segIndex = 0) {
         arr.push(g);
     }
 
-    // Floor + Left & Right Trench Walls
-    addBox(wallGeos, TRENCH_WIDTH, 1.5, SEGMENT_LENGTH - 0.15, 0, TRENCH_FLOOR_Y, 0);
+    // Floor (in deeper trench shadow -> panelMat) + Left & Right Trench Walls (wallMat)
+    addBox(panelGeos, TRENCH_WIDTH, 1.5, SEGMENT_LENGTH - 0.15, 0, TRENCH_FLOOR_Y, 0);
     addBox(wallGeos, 2.2, TRENCH_HEIGHT, SEGMENT_LENGTH - 0.15, -TRENCH_WIDTH / 2, wallCenterY, 0);
     addBox(wallGeos, 2.2, TRENCH_HEIGHT, SEGMENT_LENGTH - 0.15,  TRENCH_WIDTH / 2, wallCenterY, 0);
 
@@ -2268,7 +2298,7 @@ function firePlayerWeapon() {
 
     const boltLen = 7.2;
     wingOrigins.forEach(origin => {
-        const bolt = createRealisticLaserBolt(0x00e676, boltLen, 0.085);
+        const bolt = createRealisticLaserBolt(0xff2222, boltLen, 0.085); // Iconic Star Wars RED X-Wing laser!
         const dirUnit = new THREE.Vector3().subVectors(targetVec, origin).normalize();
         // Start the tail of the laser bolt right at the cannon muzzle tip!
         bolt.position.copy(origin).addScaledVector(dirUnit, boltLen * 0.45);
@@ -2344,7 +2374,7 @@ function fireWingmenLasers() {
                 wShip.position.y,
                 wShip.position.z - 2.0
             );
-            const bolt = createRealisticLaserBolt(0x00e676, 7.2, 0.09);
+            const bolt = createRealisticLaserBolt(0xff2222, 7.2, 0.09); // Iconic Star Wars RED Rebel X-Wing wingman laser!
             bolt.position.copy(origin);
             bolt.lookAt(targetVec);
             const velocity = new THREE.Vector3().subVectors(targetVec, origin).normalize().multiplyScalar(335);
@@ -4418,7 +4448,7 @@ function animate(now) {
 
                 // Twin photorealistic plasma laser bolts from the TIE fighter
                 [-0.6, 0.6].forEach(offsetX => {
-                    const eBolt = createRealisticLaserBolt(u.tier === 4 ? 0x00e676 : 0xff1744, 6.2, 0.085);
+                    const eBolt = createRealisticLaserBolt(0x00e676, 6.2, 0.085); // Iconic Star Wars GREEN Imperial TIE laser!
                     eBolt.position.set(enemy.position.x + offsetX, enemy.position.y - 0.5, enemy.position.z);
 
                     // Aim slightly ahead of player's current position
