@@ -294,13 +294,20 @@
         true
     );
 
+    const DS_ROT_Y_SPLINE = buildScalarSpline(
+        [3.20, 8.80, 10.70],
+        [0.0,   0.0, -0.42],
+        true
+    );
+
     const DS_HIDE_CANON = 10.75;
 
     function evalDeathStarPose(tSec) {
         const clampedT = Math.min(Math.max(tSec, 3.20), DS_HIDE_CANON);
         const pos = evalVec3Spline(DS_POS_SPLINE, clampedT);
         const sc = evalScalarSpline(DS_SCALE_SPLINE, clampedT).v;
-        return { x: pos.x, y: pos.y, z: pos.z, scale: sc, rotX: 0, rotZ: 0 };
+        const rotY = evalScalarSpline(DS_ROT_Y_SPLINE, clampedT).v;
+        return { x: pos.x, y: pos.y, z: pos.z, scale: sc, rotX: 0, rotY, rotZ: 0 };
     }
 
     // Forward virtual cruise speed (0 on runway -> brisk high-speed space cruise -> trench speed)
@@ -1823,6 +1830,25 @@
         }
     }
 
+    function getIntroTrenchCurveOffset(z) {
+        if (typeof window !== 'undefined' && typeof window.getTrenchCurveOffset === 'function') {
+            return window.getTrenchCurveOffset(z);
+        }
+        if (z >= -55) return { y: 0, pitch: 0 };
+        const d = -55 - z;
+        return { y: -0.00017 * d * d, pitch: -0.00034 * d };
+    }
+
+    function applyTrenchCurvature() {
+        if (!cfg || !cfg.trenchSegments) return;
+        for (let i = 0; i < cfg.trenchSegments.length; i++) {
+            const seg = cfg.trenchSegments[i];
+            const c = getIntroTrenchCurveOffset(seg.position.z);
+            seg.position.y = c.y;
+            seg.rotation.x = c.pitch;
+        }
+    }
+
     function resetTrenchPositions() {
         if (!cfg || !cfg.trenchSegments) return;
         const segLen = cfg.segmentLength || 25;
@@ -1838,13 +1864,19 @@
                 }
             }
         }
+        applyTrenchCurvature();
     }
 
     function setTrenchVisible(vis, offsetY = 0, alpha = 1.0) {
         if (!cfg || !cfg.trenchSegments) return;
         for (let i = 0; i < cfg.trenchSegments.length; i++) {
-            cfg.trenchSegments[i].visible = vis;
-            cfg.trenchSegments[i].position.y = offsetY;
+            const seg = cfg.trenchSegments[i];
+            seg.visible = vis;
+            if (vis) {
+                const c = getIntroTrenchCurveOffset(seg.position.z);
+                seg.position.y = c.y + offsetY;
+                seg.rotation.x = c.pitch;
+            }
         }
         if (trenchFadeMats.length > 0) {
             const isFading = vis && alpha < 0.999;
@@ -2008,7 +2040,7 @@
         const ds = evalDeathStarPose(tSec);
         deathStarSphere.position.set(ds.x, ds.y, ds.z);
         deathStarSphere.scale.setScalar(ds.scale);
-        deathStarSphere.rotation.set(ds.rotX, 0, ds.rotZ);
+        deathStarSphere.rotation.set(ds.rotX, ds.rotY, ds.rotZ);
 
         // Smooth fade-in at wall=3.8s -> 4.45s; stays at FULL opacity (1.0) right into the equatorial trench!
         const dsAlpha = smootherstep((wallElapsed - ACT1_WALL_END) / 0.65);
@@ -2290,6 +2322,9 @@
                 while (seg.position.z < minZ) {
                     seg.position.z += totalLen;
                 }
+                const c = getIntroTrenchCurveOffset(seg.position.z);
+                seg.position.y = c.y;
+                seg.rotation.x = c.pitch;
             }
         }
 

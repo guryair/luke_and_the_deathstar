@@ -1575,6 +1575,22 @@ const surfaceDeckMat = new THREE.MeshLambertMaterial({ map: deathStarGreebleTex,
 const darkGreebleMat = new THREE.MeshLambertMaterial({ color: 0x34383e });
 const floorStreakMat = new THREE.MeshBasicMaterial({ color: 0xd7dde6 });
 
+// Spherical Death Star planetary horizon curvature helper (shared with intro_battle.js)
+// Keeps near combat zone (z >= -55) completely level for crisp aiming/collisions,
+// then smoothly curves distant trench segments downward over the spherical horizon.
+function getTrenchCurveOffset(z) {
+    if (z >= -55) return { y: 0, pitch: 0 };
+    const d = -55 - z;
+    return { y: -0.00017 * d * d, pitch: -0.00034 * d };
+}
+window.getTrenchCurveOffset = getTrenchCurveOffset;
+
+function applyTrenchSegmentCurve(seg) {
+    const c = getTrenchCurveOffset(seg.position.z);
+    seg.position.y = c.y;
+    seg.rotation.x = c.pitch;
+}
+
 function createTrenchSegment(zPos, segIndex = 0) {
     const seg = new THREE.Group();
     seg.position.z = zPos;
@@ -1624,10 +1640,18 @@ function createTrenchSegment(zPos, segIndex = 0) {
     }
 
     // ONLY 3 draw calls per entire trench + Death Star surface segment (down from 31!)
-    seg.add(new THREE.Mesh(mergeStaticGeos(wallGeos), wallMat));
-    seg.add(new THREE.Mesh(mergeStaticGeos(panelGeos), panelMat));
-    seg.add(new THREE.Mesh(mergeStaticGeos(deckGeos), surfaceDeckMat));
+    // frustumCulled = false prevents curved distant segments from ever popping out
+    const wallMesh = new THREE.Mesh(mergeStaticGeos(wallGeos), wallMat);
+    const panelMesh = new THREE.Mesh(mergeStaticGeos(panelGeos), panelMat);
+    const deckMesh = new THREE.Mesh(mergeStaticGeos(deckGeos), surfaceDeckMat);
+    wallMesh.frustumCulled = false;
+    panelMesh.frustumCulled = false;
+    deckMesh.frustumCulled = false;
+    seg.add(wallMesh);
+    seg.add(panelMesh);
+    seg.add(deckMesh);
 
+    applyTrenchSegmentCurve(seg);
     scene.add(seg);
     return seg;
 }
@@ -1723,7 +1747,9 @@ function createThermalExhaustPort() {
     backTower.position.set(0, -4, -8.5);
     exhaustPortGroup.add(backTower);
 
-    exhaustPortGroup.position.set(0, 0, -500);
+    const initPortCurve = getTrenchCurveOffset(-500);
+    exhaustPortGroup.position.set(0, initPortCurve.y, -500);
+    exhaustPortGroup.rotation.x = initPortCurve.pitch;
     scene.add(exhaustPortGroup);
 }
 createThermalExhaustPort();
@@ -2950,9 +2976,12 @@ function spawnTurret() {
         turretGroup.rotation.z = Math.PI / 2;
     }
 
-    turretGroup.position.set(tx, ty, -290);
+    const spawnCurve = getTrenchCurveOffset(-290);
+    turretGroup.position.set(tx, ty + spawnCurve.y, -290);
+    turretGroup.rotation.x = spawnCurve.pitch;
     turretGroup.userData = {
         mount,
+        baseY: ty,
         headPivot,
         hp: 3,
         fireTimer: 0.55 + Math.random() * 0.5
@@ -3254,7 +3283,9 @@ function startGame() {
     cockpitAnim.fireRecoil = 0;
 
     exhaustPortGroup.visible = true;
-    exhaustPortGroup.position.set(0, 0, -500);
+    const resetPortCurve = getTrenchCurveOffset(-500);
+    exhaustPortGroup.position.set(0, resetPortCurve.y, -500);
+    exhaustPortGroup.rotation.x = resetPortCurve.pitch;
 
     shieldBar.style.width = '100%';
     shieldText.textContent = '100%';
@@ -3766,6 +3797,7 @@ function animate(now) {
             if (seg.position.z > TRENCH_WRAP_Z) {
                 seg.position.z -= NUM_SEGMENTS * SEGMENT_LENGTH;
             }
+            applyTrenchSegmentCurve(seg);
         });
     }
 
@@ -4020,6 +4052,7 @@ function animate(now) {
             if (seg.position.z > TRENCH_WRAP_Z) {
                 seg.position.z -= NUM_SEGMENTS * SEGMENT_LENGTH;
             }
+            applyTrenchSegmentCurve(seg);
         });
 
         const starPos = starGeo.attributes.position.array;
@@ -4044,6 +4077,9 @@ function animate(now) {
             const turret = turrets[i];
             const tu = turret.userData;
             turret.position.z += worldScrollSpeed * dt;
+            const tCurve = getTrenchCurveOffset(turret.position.z);
+            turret.position.y = tu.baseY + tCurve.y;
+            turret.rotation.x = tCurve.pitch;
 
             // Rotate turret head to track Luke's X-Wing
             if (tu.headPivot && turret.position.z < 5) {
@@ -4095,6 +4131,9 @@ function animate(now) {
 
             // Position the 3D Thermal Exhaust Port in the trench based on remaining distance!
             exhaustPortGroup.position.z = 8 - state.distanceToPort * 0.42;
+            const portCurve = getTrenchCurveOffset(exhaustPortGroup.position.z);
+            exhaustPortGroup.position.y = portCurve.y;
+            exhaustPortGroup.rotation.x = portCurve.pitch;
 
             // Rotate glowing rings on the Exhaust Port
             if (portRing1 && portBeacon) {
@@ -4107,7 +4146,7 @@ function animate(now) {
                 createExplosion(
                     new THREE.Vector3(
                         (Math.random() - 0.5) * 3,
-                        -7.0,
+                        -7.0 + portCurve.y,
                         exhaustPortGroup.position.z + (Math.random() - 0.5) * 3
                     ),
                     0x00e5ff,
@@ -4166,7 +4205,7 @@ function animate(now) {
             if (bomb.userData.lockedOnPort) {
                 const portTarget = new THREE.Vector3(
                     exhaustPortGroup.position.x,
-                    -2.5,
+                    -2.5 + exhaustPortGroup.position.y,
                     exhaustPortGroup.position.z
                 );
 
@@ -4186,6 +4225,9 @@ function animate(now) {
                         bomb.rotation.x = THREE.MathUtils.lerp(bomb.rotation.x, -0.22, 6 * dt);
                         // Keep the exhaust port steady while the bomb approaches
                         exhaustPortGroup.position.z += worldScrollSpeed * 0.25 * dt;
+                        const bombPortCurve = getTrenchCurveOffset(exhaustPortGroup.position.z);
+                        exhaustPortGroup.position.y = bombPortCurve.y;
+                        exhaustPortGroup.rotation.x = bombPortCurve.pitch;
                     }
                 } else if (bomb.userData.phase === 'DIVE_DOWN') {
                     // Plunge nose-first straight down into the Thermal Exhaust Port reactor shaft!
@@ -4194,7 +4236,7 @@ function animate(now) {
                     bomb.position.z = exhaustPortGroup.position.z;
                     bomb.position.y -= 95 * dt;
 
-                    if (bomb.position.y <= -14) {
+                    if (bomb.position.y <= -14 + exhaustPortGroup.position.y) {
                         scene.remove(bomb);
                         bombs.splice(i, 1);
                         triggerDeathStarDestruction();
