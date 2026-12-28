@@ -26,9 +26,9 @@
     'use strict';
 
     const TOTAL_DURATION = 13.5; // Canonical spline domain (all C¹/C² keyframes live on 0..13.5)
-    const REAL_DURATION = 25.5;  // Exact wall-clock duration: Act1 0-3.8s, Act2 3.8-18.8s (15s space flight), Act3 18.8-20.8s, Act4 20.8-25.5s
-    const ACT1_WALL_END = 3.8;
-    const TRENCH_CROSSOVER_WALL = 22.7; // Exact crossover when equatorial trench fills viewport -> Luke & camera are ALREADY INSIDE opaque trenchSegments!
+    const REAL_DURATION = 16.0;  // Exact wall-clock duration: Act1 0-3.0s, Act2 3.0-9.0s (6s brisk space flight), Act3 9.0-12.7s, Act4 12.7-16.0s
+    const ACT1_WALL_END = 3.0;
+    const TRENCH_CROSSOVER_WALL = 12.9; // Exact crossover when equatorial trench fills viewport -> Luke & camera are ALREADY INSIDE opaque trenchSegments!
     const TRENCH_HALF_W = 21.0;       // Exact TRENCH_WIDTH / 2 (42 / 2) in game.js
     const TRENCH_FLOOR_Y = -10.0;     // Exact TRENCH_FLOOR_Y in game.js
     const DS_BASE_RADIUS = 260.0;     // ONE SOLID 260r Death Star sphere matching exact reference photo!
@@ -256,18 +256,18 @@
 
     const CAM_ROLL_SPLINE = buildScalarSpline(
         [0.0, 1.4, 3.2, 5.2, 7.2, 9.2, 11.2, 12.8, 13.5],
-        [0.0, 0.035, 0.04, -0.045, -0.05, 0.06, -0.075, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0,  0.0,  0.0,  0.0],
         true
     );
 
-    // Smooth C¹ Monotone Time-Warp Spline mapping 25.5s wall-clock journey -> 13.5s canonical splines:
-    //   0.0s–3.8s   (3.8s):  Act 1 Yavin 4 spherical planet takeoff & climb to space (Death Star hidden!)
-    //   3.8s–18.8s  (15.0s): Act 2 Full 15-second brisk deep-space flight from Yavin 4 to the Death Star
-    //   18.8s–22.5s (3.7s):  Act 3 Intense two-way space battle, TIEs & smooth C² staggered separation
-    //   22.5s–25.5s (3.0s):  Act 4 Luke's solo trench dive & seamless cockpit handoff
+    // Smooth C¹ Monotone Time-Warp Spline mapping 16.0s wall-clock journey -> 13.5s canonical splines:
+    //   0.0s–3.0s   (3.0s): Act 1 Yavin 4 spherical planet takeoff & climb to space (Death Star hidden!)
+    //   3.0s–9.0s   (6.0s): Act 2 Brisk 6-second deep-space flight from Yavin 4 to the Death Star
+    //   9.0s–12.7s  (3.7s): Act 3 Intense two-way space battle, TIEs & smooth C² staggered separation
+    //   12.7s–16.0s (3.3s): Act 4 Solo Luke banking entry into horizontal equatorial trench & cockpit handoff
     const TIME_WARP_SPLINE = buildScalarSpline(
-        [0.0, 3.8, 18.8, 22.5, 25.5],
-        [0.0, 3.2,  6.8, 10.5, 13.5],
+        [0.0, 3.0, 9.0, 12.7, 16.0],
+        [0.0, 3.2, 6.8, 10.5, 13.5],
         false
     );
 
@@ -292,20 +292,13 @@
         true
     );
 
-    const DS_ROT_Z_SPLINE = buildScalarSpline(
-        [3.20, 9.70, 10.70],
-        [0.0,   0.0,  0.95],
-        true
-    );
-
     const DS_HIDE_CANON = 10.75;
 
     function evalDeathStarPose(tSec) {
         const clampedT = Math.min(Math.max(tSec, 3.20), DS_HIDE_CANON);
         const pos = evalVec3Spline(DS_POS_SPLINE, clampedT);
         const sc = evalScalarSpline(DS_SCALE_SPLINE, clampedT).v;
-        const rotZ = evalScalarSpline(DS_ROT_Z_SPLINE, clampedT).v;
-        return { x: pos.x, y: pos.y, z: pos.z, scale: sc, rotX: 0, rotZ };
+        return { x: pos.x, y: pos.y, z: pos.z, scale: sc, rotX: 0, rotZ: 0 };
     }
 
     // Forward virtual cruise speed (0 on runway -> brisk high-speed space cruise -> trench speed)
@@ -467,6 +460,7 @@
     let elapsed = 0;
     let introWallElapsed = 0;
     let firstFrameRendered = false;
+    let trenchSnapped = false;
     let completionFired = false;
 
     let origFogColor = null;
@@ -1827,6 +1821,23 @@
         }
     }
 
+    function resetTrenchPositions() {
+        if (!cfg || !cfg.trenchSegments) return;
+        const segLen = cfg.segmentLength || 25;
+        const wrapZ = typeof cfg.wrapZ === 'number' ? cfg.wrapZ : 75;
+        for (let i = 0; i < cfg.trenchSegments.length; i++) {
+            const seg = cfg.trenchSegments[i];
+            seg.position.set(0, 0, wrapZ - i * segLen);
+            seg.rotation.set(0, 0, 0);
+            seg.scale.set(1, 1, 1);
+            if (seg.children) {
+                for (let j = 0; j < seg.children.length; j++) {
+                    seg.children[j].frustumCulled = false;
+                }
+            }
+        }
+    }
+
     function setTrenchVisible(vis, offsetY = 0, alpha = 1.0) {
         if (!cfg || !cfg.trenchSegments) return;
         for (let i = 0; i < cfg.trenchSegments.length; i++) {
@@ -1942,11 +1953,10 @@
     }
 
     function applySpaceSceneLighting(wallElapsed) {
-        // Temporarily dim game.js's left-side dirLight/ambient/hemi during Death Star space acts (3.4s..22.7s)
-        // so ONLY our dramatic RIGHT-side sunlight lights the Death Star (right 35% bright crescent, left 65% dark charcoal!)
-        const rampIn = smootherstep((wallElapsed - 3.2) / 0.8);
-        const rampOut = 1 - smootherstep((wallElapsed - 22.6) / 1.0);
-        const spaceEnv = rampIn * rampOut;
+        // Temporarily dim game.js's left-side dirLight/ambient/hemi ONLY while Death Star sphere is visible (2.4s..12.9s),
+        // then restore 100% full gameplay trench lighting IMMEDIATELY at TRENCH_CROSSOVER_WALL (12.9s) so trench walls are brightly lit!
+        const inTrench = wallElapsed >= TRENCH_CROSSOVER_WALL - 1e-4;
+        const spaceEnv = inTrench ? 0.0 : smootherstep((wallElapsed - 2.4) / 0.7);
         const gameLightScale = lerp(1.0, 0.05, spaceEnv);
         for (let i = 0; i < savedSceneLights.length; i++) {
             const entry = savedSceneLights[i];
@@ -2255,11 +2265,15 @@
         if (cfg && cfg.trenchSegments && cfg.trenchSegments.length > 0 && scrollSpeed > 0) {
             const totalLen = (cfg.numSegments || cfg.trenchSegments.length) * (cfg.segmentLength || 25);
             const wrapZ = typeof cfg.wrapZ === 'number' ? cfg.wrapZ : 75;
+            const minZ = wrapZ - totalLen;
             for (let i = 0; i < cfg.trenchSegments.length; i++) {
                 const seg = cfg.trenchSegments[i];
                 seg.position.z += scrollSpeed * dt;
-                if (seg.position.z > wrapZ) {
+                while (seg.position.z > wrapZ) {
                     seg.position.z -= totalLen;
+                }
+                while (seg.position.z < minZ) {
+                    seg.position.z += totalLen;
                 }
             }
         }
@@ -2304,6 +2318,7 @@
         elapsed = 0;
         introWallElapsed = 0;
         firstFrameRendered = false;
+        trenchSnapped = false;
         completionFired = false;
         rebelFireAccum = 0;
         dsFireAccum = 0;
@@ -2447,7 +2462,8 @@
             firstFrameRendered = false;
             introGroup.visible = true;
 
-            // Trench hidden cleanly during Yavin takeoff & deep-space approach
+            // Trench hidden cleanly during Yavin takeoff & deep-space approach (and reset to exact wrapZ..wrapZ-totalLen!)
+            resetTrenchPositions();
             setTrenchVisible(false);
 
             if (typeof document !== 'undefined' && document.body) {
@@ -2508,31 +2524,31 @@
             // 3. Spherical Yavin 4 Globe Recession, Golden Sky Fade -> Starry Space & Fog Blend
             updateAtmosphericEnvironment(tClamped, camPos);
 
-            // 4. Dramatic RIGHT-side Space Lighting + Solid Death Star (3.8s..22.7s) -> Clean Interior Crossover Into Opaque Trench (22.7s..25.5s, ZERO floating trench!)
+            // 4. Dramatic RIGHT-side Space Lighting + Solid Death Star (3.0s..12.9s) -> Clean Interior Crossover Into Opaque Trench (12.9s..16.0s, ZERO floating trench!)
             applySpaceSceneLighting(wallClamped);
             updateDeathStarSphere(tClamped, wallClamped);
             const showTrench = wallClamped >= TRENCH_CROSSOVER_WALL - 1e-4;
+            if (showTrench && !trenchSnapped) {
+                trenchSnapped = true;
+                resetTrenchPositions();
+            }
             setTrenchVisible(showTrench, 0.0, 1.0);
 
             const starScrollSpeed = evalForwardSpeed(tClamped) * 0.86 * smootherstep((tClamped - 1.5) / 1.6);
             const trenchScrollSpeed = showTrench ? 178 : 0;
             scrollEnvironment(safeDt, trenchScrollSpeed, starScrollSpeed);
 
-            // 5. Luke's Red 5 X-Wing: banks smoothly (~80° roll) right INTO the horizontal equatorial trench (22.0s..23.6s), then levels out straight (roll=0, pitch=0) inside trench!
+            // 5. Luke's Red 5 X-Wing: flies straight & level (ZERO sideways roll/tilt!) right into the middle horizontal equatorial trench -> (0,0,0)
             const lukePos = evalVec3Spline(LUKE_SPLINE, tClamped);
             const lukeAtt = evalShipAttitude(function (ts) {
                 return evalVec3Spline(LUKE_SPLINE, ts);
-            }, tClamped, 0.55);
-            const bankPulse = Math.sin(clamp01((wallClamped - 21.8) / 2.2) * Math.PI) * 1.15;
-            const entryPitchPulse = Math.sin(clamp01((wallClamped - 21.8) / 2.2) * Math.PI) * 0.16;
-            const finalLukePitch = clamp(lukeAtt.pitch + entryPitchPulse, -0.35, 0.35);
-            const finalLukeRoll = lukeAtt.roll + bankPulse;
+            }, tClamped, 0.03);
 
             if (lukeShip) {
                 // Hide Red 5 exterior right as camera glides cleanly inside the cockpit canopy (13.15s)
                 lukeShip.visible = tClamped < 13.15;
                 lukeShip.position.set(lukePos.x, lukePos.y, lukePos.z);
-                lukeShip.rotation.set(finalLukePitch, lukeAtt.yaw, finalLukeRoll);
+                lukeShip.rotation.set(lukeAtt.pitch, lukeAtt.yaw, lukeAtt.roll);
             }
 
             // 6. Allied Rebel Squadron (Runway Takeoff -> V-Formation -> C² Staggered Peel-Off)

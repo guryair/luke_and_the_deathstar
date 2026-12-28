@@ -1,38 +1,38 @@
 /* ==========================================================================
    IntroMusic — Heroic 4-Act Cinematic Star Wars Fanfare (Web Audio API)
    Pure procedural synthesis (zero external assets), synchronized to the
-   25.5-second 4-act opening journey at a driving ~143 BPM (beat = 0.42s,
+   16.0-second 4-act opening journey at a driving ~143 BPM (beat = 0.42s,
    8th = 0.21s — energetic from t = 0.0s, never stretched or slow):
-     Act 1 (0.0s–3.8s):   Immediate Yavin 4 Takeoff Fanfare — crisp brass
+     Act 1 (0.0s–3.0s):   Immediate Yavin 4 Takeoff Fanfare — crisp brass
                           pickup + punchy timpani & snare launch cadence
                           right at t = 0.02s as X-Wings lift off
-     Act 2 (3.8s–18.8s):  Soaring 15s Rebel Armada March Through Space —
+     Act 2 (3.0s–9.0s):   Brisk 6s Rebel Armada March Through Space —
                           driving 8th-note low-string & horn ostinato,
-                          multi-phrase brass melody (Theme A -> Theme B
-                          bridge -> modulated Theme A' rising in intensity)
-                          and crisp military snare march patterns
-     Act 3 (18.8s–22.5s): Space Battle Climax — dramatic cymbal crash,
+                          heroic brass melody (Theme A -> rising modulated
+                          Theme A') as the Death Star looms larger
+     Act 3 (9.0s–12.7s):  Space Battle Climax — dramatic cymbal crash,
                           rapid war drums, bold battle brass stabs & soaring
                           upper strings as the fleet engages & separates
-     Act 4 (22.5s–25.5s): Trench Dive Finale — accelerating crescendo
-                          resolving on a grand triumphant Bb-Major brass
-                          chord at 24.2s & smooth fade out by 25.5s
+     Act 4 (12.7s–16.0s): Equatorial Trench Dive Finale — accelerating
+                          crescendo resolving on a grand triumphant
+                          Bb-Major brass chord at 14.7s & smooth fade out
+                          by 16.0s
 
    Ultra-lightweight Web Audio architecture:
      - ZERO ConvolverNode / FFT convolution reverb (uses a lightweight
        single-delay hall echo with lowpass feedback)
      - Compact 0.6s mono cached noise buffer (looped for cymbals)
-     - Chunked lookahead scheduler (schedules ~0.65s ahead every 250ms)
-       so play() creates only ~20 nodes at t=0 with zero main-thread hitch
+     - Chunked lookahead scheduler (schedules ~1.2s ahead every 250ms)
+       so play() creates minimal nodes at t=0 with zero main-thread hitch
 
    Public API:
-     window.IntroMusic.play(audioCtx, durationSec = 25.5)
+     window.IntroMusic.play(audioCtx, durationSec = 16.0)
      window.IntroMusic.stop()
    ========================================================================== */
 (function (global) {
     'use strict';
 
-    const DEFAULT_DURATION = 25.5;
+    const DEFAULT_DURATION = 16.0;
     const LOOKAHEAD_SEC = 1.2;
     const SCHEDULER_INTERVAL_MS = 250;
 
@@ -129,122 +129,97 @@
         }, 180);
     }
 
-    // Pre-build the complete 25.5s event timeline once (sorted by start time)
+    // Pre-build the complete 16.0s event timeline once (sorted by start time)
     // Event format: [timeSec, kind, a, b, c, d]
     //   kind: 'B' brass, 'H' horn, 'S' string, 'O' ostinato, 'T' timpani, 'N' snare, 'C' cymbal
     function buildScoreEvents() {
         const ev = [];
 
-        // --- ACT 1 (0.0s–3.8s): Immediate Yavin 4 Takeoff Fanfare (full heroic volume!) ---
+        // --- ACT 1 (0.0s–3.0s): Immediate Yavin 4 Takeoff Fanfare (full heroic volume!) ---
         const act1Brass = [
             [0.02, N.F4,  0.11, 0.34, 1.24],
             [0.15, N.F4,  0.11, 0.35, 1.26],
             [0.28, N.F4,  0.11, 0.36, 1.28],
-            [0.42, N.Bb4, 0.62, 0.38, 1.28], [0.42, N.D4,  0.62, 0.22, 1.00],
-            [1.08, N.F5,  0.54, 0.38, 1.30], [1.08, N.Bb4, 0.54, 0.22, 1.02],
-            [1.66, N.Eb5, 0.13, 0.33, 1.22],
-            [1.80, N.D5,  0.13, 0.34, 1.24],
-            [1.94, N.C5,  0.13, 0.35, 1.26],
-            [2.08, N.Bb5, 0.54, 0.38, 1.30], [2.08, N.D5,  0.54, 0.22, 1.02],
-            [2.66, N.F5,  0.42, 0.36, 1.26],
-            [3.12, N.G5,  0.20, 0.35, 1.26],
-            [3.34, N.A5,  0.20, 0.36, 1.28],
-            [3.56, N.F5,  0.20, 0.35, 1.26]
+            [0.42, N.Bb4, 0.56, 0.38, 1.28], [0.42, N.D4,  0.56, 0.22, 1.00],
+            [1.02, N.F5,  0.50, 0.38, 1.30], [1.02, N.Bb4, 0.50, 0.22, 1.02],
+            [1.56, N.Eb5, 0.12, 0.33, 1.22],
+            [1.69, N.D5,  0.12, 0.34, 1.24],
+            [1.82, N.C5,  0.12, 0.35, 1.26],
+            [1.96, N.Bb5, 0.48, 0.38, 1.30], [1.96, N.D5,  0.48, 0.22, 1.02],
+            [2.48, N.F5,  0.22, 0.36, 1.26],
+            [2.72, N.A5,  0.24, 0.37, 1.28]
         ];
         ev.push([0.02, 'H', N.Bb3, 0.36, 0.30]);
-        ev.push([0.42, 'H', N.F3,  0.62, 0.30]);
-        ev.push([1.08, 'H', N.Bb3, 0.54, 0.31]);
-        ev.push([2.08, 'H', N.F4,  0.54, 0.31]);
-        ev.push([3.12, 'H', N.C4,  0.62, 0.32]);
-        ev.push([2.85, 'C', 0.95, 0.19, false]);
+        ev.push([0.42, 'H', N.F3,  0.56, 0.30]);
+        ev.push([1.02, 'H', N.Bb3, 0.50, 0.31]);
+        ev.push([1.96, 'H', N.F4,  0.48, 0.31]);
+        ev.push([2.48, 'H', N.C4,  0.48, 0.32]);
+        ev.push([2.15, 'C', 0.85, 0.19, false]);
 
-        // --- ACT 2 (3.8s–18.8s — 15 full seconds!): Soaring Rebel Armada March Through Space ---
-        ev.push([3.80, 'C', 1.15, 0.20, true]);
+        // --- ACT 2 (3.0s–9.0s — 6.0s brisk flight!): Soaring Rebel Armada March ---
+        ev.push([3.00, 'C', 1.15, 0.20, true]);
         const themeA = [
-            [3.80, N.Bb4, 0.56, 0.37, 1.28], [3.80, N.D4,  0.56, 0.22, 1.00],
-            [4.40, N.F5,  0.52, 0.38, 1.30], [4.40, N.Bb4, 0.52, 0.22, 1.02],
-            [4.96, N.Eb5, 0.13, 0.33, 1.22], [5.10, N.D5,  0.13, 0.34, 1.24], [5.24, N.C5, 0.13, 0.35, 1.26],
-            [5.38, N.Bb5, 0.58, 0.38, 1.32], [5.38, N.D5,  0.58, 0.22, 1.02],
-            [6.00, N.F5,  0.46, 0.36, 1.26],
-            [6.50, N.Eb5, 0.13, 0.33, 1.22], [6.64, N.D5,  0.13, 0.34, 1.24], [6.78, N.C5, 0.13, 0.35, 1.26],
-            [6.92, N.Bb5, 0.56, 0.38, 1.32], [6.92, N.Eb5, 0.56, 0.22, 1.02],
-            [7.52, N.F5,  0.42, 0.36, 1.26],
-            [7.98, N.Eb5, 0.13, 0.34, 1.24], [8.12, N.D5,  0.13, 0.34, 1.24], [8.26, N.Eb5, 0.13, 0.35, 1.26],
-            [8.40, N.C5,  0.56, 0.36, 1.28], [8.40, N.F4,  0.56, 0.22, 1.00]
+            [3.00, N.Bb4, 0.52, 0.37, 1.28], [3.00, N.D4,  0.52, 0.22, 1.00],
+            [3.56, N.F5,  0.48, 0.38, 1.30], [3.56, N.Bb4, 0.48, 0.22, 1.02],
+            [4.08, N.Eb5, 0.12, 0.33, 1.22], [4.21, N.D5,  0.12, 0.34, 1.24], [4.34, N.C5, 0.12, 0.35, 1.26],
+            [4.48, N.Bb5, 0.52, 0.38, 1.32], [4.48, N.D5,  0.52, 0.22, 1.02],
+            [5.04, N.F5,  0.34, 0.36, 1.26],
+            [5.42, N.Eb5, 0.12, 0.34, 1.24], [5.55, N.D5,  0.12, 0.34, 1.24], [5.68, N.Eb5, 0.12, 0.35, 1.26],
+            [5.82, N.C5,  0.34, 0.36, 1.28], [5.82, N.F4,  0.34, 0.22, 1.00]
         ];
+        ev.push([3.56, 'H', N.D4,  0.60, 0.30]);
+        ev.push([4.48, 'H', N.F4,  0.52, 0.31]);
+        ev.push([5.42, 'H', N.Eb4, 0.72, 0.31]);
 
-        const themeB = [
-            [9.04,  N.G4,  0.36, 0.35, 1.22],
-            [9.44,  N.Bb4, 0.36, 0.36, 1.24],
-            [9.84,  N.D5,  0.54, 0.37, 1.28], [9.84,  N.G4,  0.54, 0.22, 1.00],
-            [10.42, N.C5,  0.19, 0.34, 1.22],
-            [10.63, N.Bb4, 0.19, 0.34, 1.22],
-            [10.84, N.A4,  0.34, 0.35, 1.24],
-            [11.22, N.G4,  0.38, 0.35, 1.24],
-            [11.64, N.Eb5, 0.54, 0.38, 1.30], [11.64, N.G4,  0.54, 0.22, 1.02],
-            [12.22, N.D5,  0.19, 0.35, 1.24],
-            [12.43, N.C5,  0.19, 0.35, 1.26],
-            [12.64, N.Bb4, 0.36, 0.36, 1.26],
-            [13.04, N.C5,  0.32, 0.36, 1.28],
-            [13.40, N.D5,  0.34, 0.37, 1.30]
-        ];
-        ev.push([9.04,  'H', N.D4,  0.72, 0.30]);
-        ev.push([9.84,  'H', N.F4,  0.54, 0.31]);
-        ev.push([10.84, 'H', N.Eb4, 0.72, 0.30]);
-        ev.push([11.64, 'H', N.G4,  0.54, 0.31]);
-        ev.push([12.64, 'H', N.F4,  1.04, 0.32]);
-        ev.push([12.80, 'C', 1.00, 0.19, false]);
-
-        ev.push([13.80, 'C', 1.20, 0.20, true]);
+        // Rising modulated Theme A' (6.20s–9.00s) building toward the Death Star battle
+        ev.push([6.20, 'C', 1.05, 0.20, true]);
         const themeAPrime = [
-            [13.80, N.Eb5, 0.56, 0.38, 1.30], [13.80, N.G4,  0.56, 0.22, 1.02],
-            [14.40, N.G5,  0.52, 0.38, 1.32], [14.40, N.C5,  0.52, 0.22, 1.02],
-            [14.96, N.F5,  0.13, 0.34, 1.24], [15.10, N.Eb5, 0.13, 0.34, 1.24], [15.24, N.D5, 0.13, 0.35, 1.26],
-            [15.38, N.C5,  0.50, 0.37, 1.28], [15.38, N.Eb4, 0.50, 0.22, 1.00],
-            [15.92, N.G5,  0.44, 0.38, 1.30], [15.92, N.Bb4, 0.44, 0.22, 1.02],
-            [16.40, N.F5,  0.36, 0.37, 1.28],
-            [16.80, N.G5,  0.36, 0.38, 1.30],
-            [17.20, N.Ab5, 0.38, 0.38, 1.32], [17.20, N.C5,  0.38, 0.22, 1.02],
-            [17.62, N.G5,  0.36, 0.38, 1.30],
-            [18.02, N.A5,  0.36, 0.39, 1.34], [18.02, N.F5,  0.36, 0.23, 1.04],
-            [18.42, N.F5,  0.16, 0.36, 1.28],
-            [18.60, N.A5,  0.18, 0.38, 1.32]
+            [6.20, N.Eb5, 0.46, 0.38, 1.30], [6.20, N.G4,  0.46, 0.22, 1.02],
+            [6.70, N.G5,  0.44, 0.38, 1.32], [6.70, N.C5,  0.44, 0.22, 1.02],
+            [7.18, N.F5,  0.12, 0.34, 1.24], [7.31, N.Eb5, 0.12, 0.34, 1.24], [7.44, N.D5, 0.12, 0.35, 1.26],
+            [7.58, N.G5,  0.36, 0.38, 1.30], [7.58, N.Bb4, 0.36, 0.22, 1.02],
+            [7.98, N.Ab5, 0.32, 0.38, 1.32], [7.98, N.C5,  0.32, 0.22, 1.02],
+            [8.34, N.A5,  0.28, 0.39, 1.34], [8.34, N.F5,  0.28, 0.23, 1.04],
+            [8.66, N.F5,  0.14, 0.36, 1.28],
+            [8.82, N.A5,  0.16, 0.38, 1.32]
         ];
-        ev.push([17.75, 'C', 1.05, 0.20, false]);
+        ev.push([6.70, 'H', N.G4,  0.60, 0.31]);
+        ev.push([7.58, 'H', N.F4,  1.04, 0.32]);
+        ev.push([8.05, 'C', 0.95, 0.20, false]);
 
-        // --- ACT 3 (18.8s–22.5s): Space Battle Climax ---
-        ev.push([18.80, 'C', 1.35, 0.21, true]);
+        // --- ACT 3 (9.0s–12.7s): Space Battle Climax ---
+        ev.push([9.00, 'C', 1.35, 0.21, true]);
         const act3Battle = [
-            [18.80, N.Bb5, 0.46, 0.38, 1.34], [18.80, N.D5,  0.46, 0.23, 1.04],
-            [19.30, N.Ab5, 0.30, 0.37, 1.28], [19.30, N.C5,  0.30, 0.21, 1.00],
-            [19.64, N.G5,  0.32, 0.37, 1.28], [19.64, N.Bb4, 0.32, 0.21, 1.00],
-            [20.00, N.F5,  0.38, 0.38, 1.30], [20.00, N.Ab4, 0.38, 0.21, 1.00],
-            [20.42, N.Eb5, 0.28, 0.36, 1.26], [20.42, N.G4,  0.28, 0.20, 0.98],
-            [20.74, N.D5,  0.28, 0.36, 1.26],
-            [21.06, N.Eb5, 0.28, 0.37, 1.28],
-            [21.38, N.F5,  0.34, 0.38, 1.30], [21.38, N.Bb4, 0.34, 0.22, 1.02],
-            [21.76, N.G5,  0.32, 0.38, 1.32], [21.76, N.C5,  0.32, 0.22, 1.02],
-            [22.12, N.Ab5, 0.34, 0.39, 1.34], [22.12, N.Eb5, 0.34, 0.23, 1.04]
+            [9.00,  N.Bb5, 0.46, 0.38, 1.34], [9.00,  N.D5,  0.46, 0.23, 1.04],
+            [9.50,  N.Ab5, 0.30, 0.37, 1.28], [9.50,  N.C5,  0.30, 0.21, 1.00],
+            [9.84,  N.G5,  0.32, 0.37, 1.28], [9.84,  N.Bb4, 0.32, 0.21, 1.00],
+            [10.20, N.F5,  0.38, 0.38, 1.30], [10.20, N.Ab4, 0.38, 0.21, 1.00],
+            [10.62, N.Eb5, 0.28, 0.36, 1.26], [10.62, N.G4,  0.28, 0.20, 0.98],
+            [10.94, N.D5,  0.28, 0.36, 1.26],
+            [11.26, N.Eb5, 0.28, 0.37, 1.28],
+            [11.58, N.F5,  0.34, 0.38, 1.30], [11.58, N.Bb4, 0.34, 0.22, 1.02],
+            [11.96, N.G5,  0.32, 0.38, 1.32], [11.96, N.C5,  0.32, 0.22, 1.02],
+            [12.32, N.Ab5, 0.34, 0.39, 1.34], [12.32, N.Eb5, 0.34, 0.23, 1.04]
         ];
 
-        // --- ACT 4 (22.5s–25.5s): Trench Dive Finale -> Triumphant Bb-Major Climax at 24.2s ---
-        ev.push([22.50, 'C', 1.70, 0.22, false]);
+        // --- ACT 4 (12.7s–16.0s): Equatorial Trench Dive Finale -> Triumphant Bb-Major Climax at 14.7s ---
+        ev.push([12.70, 'C', 1.98, 0.22, false]);
         const act4Dive = [
-            [22.50, N.F5,  0.20, 0.37, 1.28],
-            [22.74, N.G5,  0.20, 0.38, 1.30],
-            [22.98, N.A5,  0.20, 0.39, 1.32],
-            [23.22, N.Bb5, 0.28, 0.39, 1.34], [23.22, N.D5,  0.28, 0.23, 1.04],
-            [23.54, N.F5,  0.17, 0.37, 1.30],
-            [23.74, N.G5,  0.17, 0.38, 1.32],
-            [23.94, N.A5,  0.20, 0.39, 1.34],
-            [24.20, N.Bb5, 1.22, 0.39, 1.34],
-            [24.20, N.F5,  1.22, 0.28, 1.16],
-            [24.20, N.D5,  1.22, 0.24, 1.04],
-            [24.20, N.Bb4, 1.22, 0.22, 0.96],
-            [24.20, N.F4,  1.22, 0.19, 0.90]
+            [12.70, N.F5,  0.22, 0.37, 1.28],
+            [12.96, N.G5,  0.22, 0.38, 1.30],
+            [13.22, N.A5,  0.22, 0.39, 1.32],
+            [13.48, N.Bb5, 0.34, 0.39, 1.34], [13.48, N.D5,  0.34, 0.23, 1.04],
+            [13.86, N.F5,  0.24, 0.37, 1.30],
+            [14.14, N.G5,  0.24, 0.38, 1.32],
+            [14.42, N.A5,  0.24, 0.39, 1.34],
+            [14.70, N.Bb5, 1.18, 0.39, 1.34],
+            [14.70, N.F5,  1.18, 0.28, 1.16],
+            [14.70, N.D5,  1.18, 0.24, 1.04],
+            [14.70, N.Bb4, 1.18, 0.22, 0.96],
+            [14.70, N.F4,  1.18, 0.19, 0.90]
         ];
 
-        const brassGroups = [act1Brass, themeA, themeB, themeAPrime, act3Battle, act4Dive];
+        const brassGroups = [act1Brass, themeA, themeAPrime, act3Battle, act4Dive];
         for (let g = 0; g < brassGroups.length; g++) {
             const grp = brassGroups[g];
             for (let i = 0; i < grp.length; i++) {
@@ -255,44 +230,36 @@
 
         // Soaring high-string orchestral harmonic layer across all 4 acts
         const strings = [
-            [0.04, N.Bb4, 3.65, 0.10],
-            [3.80, N.F5,  2.60, 0.10],
-            [6.50, N.Eb5, 2.45, 0.10],
-            [9.04, N.D5,  2.50, 0.10],
-            [11.64, N.Eb5, 2.10, 0.11],
-            [13.80, N.G5,  2.50, 0.11],
-            [16.40, N.F5,  2.35, 0.12],
-            [18.80, N.Bb5, 1.90, 0.12],
-            [20.80, N.Ab5, 1.65, 0.12],
-            [22.50, N.F5,  1.65, 0.12],
-            [24.20, N.Bb5, 1.22, 0.14]
+            [0.04,  N.Bb4, 2.86, 0.10],
+            [3.00,  N.F5,  3.05, 0.10],
+            [6.20,  N.G5,  2.65, 0.11],
+            [9.00,  N.Bb5, 1.90, 0.12],
+            [11.00, N.Ab5, 1.60, 0.12],
+            [12.70, N.F5,  1.90, 0.12],
+            [14.70, N.Bb5, 1.16, 0.14]
         ];
         for (let i = 0; i < strings.length; i++) {
             const s = strings[i];
             ev.push([s[0], 'S', s[1], s[2], s[3]]);
         }
 
-        // Driving 143 BPM 8th-note low-string & horn ostinato (0.02s -> 24.10s, strong from t=0.02s!)
+        // Driving 143 BPM 8th-note low-string & horn ostinato (0.02s -> 14.60s, strong from t=0.02s!)
         const ostAct1 = [N.Bb2, N.Bb2, N.F2, N.Bb2, N.Eb2, N.Eb2, N.F2, N.F2];
         const ostThemeA = [N.Bb2, N.Bb2, N.F2, N.Bb2, N.Eb2, N.Eb2, N.F2, N.G2, N.C2, N.C2, N.F2, N.F2];
-        const ostThemeB = [N.G2, N.G2, N.D2, N.G2, N.Eb2, N.Eb2, N.Bb2, N.Eb2, N.C2, N.C2, N.F2, N.F2];
         const ostThemeAPrime = [N.C2, N.C2, N.G2, N.C2, N.Eb2, N.Eb2, N.Bb2, N.Eb2, N.F2, N.F2, N.C2, N.F2];
         const ostBattle = [N.Bb2, N.F2, N.Ab2, N.Eb2, N.G2, N.D2, N.F2, N.C2];
 
         let stepIdx = 0;
-        for (let t = 0.02; t < 24.10; t += 0.21) {
+        for (let t = 0.02; t < 14.60; t += 0.21) {
             let pattern;
             let energy;
-            if (t < 3.80) {
+            if (t < 3.00) {
                 pattern = ostAct1;
                 energy = 1.08;
-            } else if (t < 9.04) {
+            } else if (t < 6.20) {
                 pattern = ostThemeA;
                 energy = 1.10;
-            } else if (t < 13.80) {
-                pattern = ostThemeB;
-                energy = 1.08;
-            } else if (t < 18.80) {
+            } else if (t < 9.00) {
                 pattern = ostThemeAPrime;
                 energy = 1.14;
             } else {
@@ -305,19 +272,19 @@
             stepIdx++;
         }
 
-        // Punchy timpani & crisp military snare march/battle cadence (0.02s -> 24.20s, prominent across ALL acts!)
+        // Punchy timpani & crisp military snare march/battle cadence (0.02s -> 14.60s, prominent across ALL acts!)
         let beatIdx = 0;
-        for (let t = 0.02; t < 24.10; t += 0.42) {
-            const isBattle = t >= 18.80;
-            const isIntense = t >= 13.80;
-            const isAct1 = t < 3.80;
+        for (let t = 0.02; t < 14.60; t += 0.42) {
+            const isBattle = t >= 9.00;
+            const isIntense = t >= 6.20;
+            const isAct1 = t < 3.00;
 
-            if (beatIdx === 0 || beatIdx % 2 === 0 || isBattle || t >= 22.50) {
+            if (beatIdx === 0 || beatIdx % 2 === 0 || isBattle || t >= 12.70) {
                 const drumNote = (beatIdx % 4 === 0) ? N.Bb1 : (isIntense ? N.C2 : N.F2);
                 const drumLvl = isBattle ? 0.46 : (isIntense ? 0.44 : (isAct1 ? 0.43 : 0.42));
                 ev.push([t, 'T', drumNote, drumLvl]);
             }
-            if (isBattle && (beatIdx % 2 === 1 || t >= 22.50)) {
+            if (isBattle && (beatIdx % 2 === 1 || t >= 12.70)) {
                 ev.push([t + 0.21, 'T', N.F2, 0.37]);
             }
 
@@ -326,15 +293,15 @@
             if (isAct1 || isBattle || beatIdx % 2 === 1) {
                 ev.push([t + 0.21, 'N', snareLvl * 0.86]);
             }
-            if (beatIdx % 4 === 3 || t >= 22.50) {
+            if (beatIdx % 4 === 3 || t >= 12.70) {
                 ev.push([t + 0.315, 'N', snareLvl * 0.80]);
             }
             beatIdx++;
         }
 
-        // Grand finale impact at 24.20s
-        ev.push([24.20, 'T', N.Bb1, 0.50]);
-        ev.push([24.20, 'C', 1.25, 0.21, true]);
+        // Grand finale impact at 14.70s
+        ev.push([14.70, 'T', N.Bb1, 0.50]);
+        ev.push([14.70, 'C', 1.22, 0.21, true]);
 
         ev.sort(function (a, b) { return a[0] - b[0]; });
         return ev;
@@ -405,11 +372,11 @@
         const dryGain = trackNode(ctx.createGain());
         dryGain.gain.setValueAtTime(0.90, now);
 
-        // Full, clear, loud master level right from t=0.02s through 24.55s -> smooth fade by 25.5s
+        // Full, clear, loud master level right from t=0.02s through 15.05s -> smooth fade by 16.0s
         const masterGain = trackNode(ctx.createGain());
         masterGain.gain.setValueAtTime(0.0001, now);
         masterGain.gain.linearRampToValueAtTime(0.52, now + S(0.025));
-        masterGain.gain.setValueAtTime(0.52, now + S(24.55));
+        masterGain.gain.setValueAtTime(0.52, now + S(15.05));
         masterGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
 
         mixBus.connect(warmthFilter);

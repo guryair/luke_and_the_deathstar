@@ -3140,7 +3140,7 @@ function startGameWithIntro() {
         if (cockpitOverlay) {
             cockpitOverlay.classList.add('intro-hidden');
         }
-        const introDur = window.IntroBattle.DURATION || 25.5;
+        const introDur = window.IntroBattle.DURATION || 16.0;
         window.IntroBattle.start(() => {
             startGame();
         });
