@@ -271,24 +271,26 @@
         false
     );
 
-    // ONE SOLID Death Star Sphere trajectory (3.8s -> 22.7s):
-    // - 3.8s..18.8s: tiny pinpoint -> huge solid Death Star dead-center (y=0) matching reference photo 1:1!
-    // - 18.8s..22.7s: wingmen peel off, ONLY Luke flies straight INTO the horizontal equatorial trench right across y=0!
-    //   The equatorial trench rushes right up to fill the entire viewport as Luke banks into it, and at exact t=22.7s
-    //   Luke & camera are ALREADY DEEP INSIDE opaque trenchSegments (z=+75..-425) with deathStarSphere hidden — ZERO floating trench!
+    // ONE SOLID Death Star Sphere trajectory (3.0s -> 12.9s):
+    // - 3.0s..9.0s: tiny pinpoint -> huge solid Death Star dead-center (y=0) matching reference photo 1:1!
+    // - 9.0s..12.9s: wingmen peel off, ONLY Luke zooms ALL THE WAY INTO the dark horizontal equatorial trench mouth!
+    //   By t=12.6s..12.9s, dsScale grows to 2.40 (rEff=624) with dsFrontFloorZ=-5.6 right in front of Luke so the
+    //   curved outer edges of the Death Star have ALREADY swept 100% off all 4 screen edges before the 12.9s handoff!
     const DS_POS_SPLINE = buildVec3Spline([
         { t:  3.20, x: 14.0, y: 10.0, z: -1050.0 },
         { t:  4.10, x: 10.0, y:  6.0, z:  -890.0 },
         { t:  5.00, x:  6.0, y:  2.5, z:  -700.0 },
         { t:  5.90, x:  2.5, y:  0.6, z:  -530.0 },
         { t:  6.80, x:  0.0, y:  0.0, z:  -380.0 },
-        { t:  9.20, x:  0.0, y:  0.0, z:  -310.0 },
-        { t: 10.70, x:  0.0, y:  0.0, z:  -276.0 }
+        { t:  9.20, x:  0.0, y:  0.0, z:  -330.0 },
+        { t: 10.00, x:  0.0, y:  0.0, z:  -395.0 },
+        { t: 10.30, x:  0.0, y:  0.0, z:  -465.0 },
+        { t: 10.70, x:  0.0, y:  0.0, z:  -596.0 }
     ], true);
 
     const DS_SCALE_SPLINE = buildScalarSpline(
-        [3.20, 4.10, 5.00, 5.90, 6.80, 9.20, 10.70],
-        [0.035, 0.08, 0.16, 0.28, 0.42, 0.68, 1.06],
+        [3.20, 4.10, 5.00, 5.90, 6.80, 9.20, 10.00, 10.30, 10.70],
+        [0.035, 0.08, 0.16, 0.28, 0.42, 0.72,  1.24,  1.68,  2.40],
         true
     );
 
@@ -1953,10 +1955,23 @@
     }
 
     function applySpaceSceneLighting(wallElapsed) {
-        // Temporarily dim game.js's left-side dirLight/ambient/hemi ONLY while Death Star sphere is visible (2.4s..12.9s),
-        // then restore 100% full gameplay trench lighting IMMEDIATELY at TRENCH_CROSSOVER_WALL (12.9s) so trench walls are brightly lit!
+        // Temporarily dim game.js's left-side dirLight/ambient/hemi while Death Star sphere is visible (2.4s..12.9s),
+        // then smoothly ramp from shadowed equatorial tunnel-entry (0.22 at 12.9s) up to full sunlit trench (1.00 by 13.4s)
+        // so there is ZERO harsh brightness pop and ZERO visible planet-to-trench swap!
         const inTrench = wallElapsed >= TRENCH_CROSSOVER_WALL - 1e-4;
-        const spaceEnv = inTrench ? 0.0 : smootherstep((wallElapsed - 2.4) / 0.7);
+        if (inTrench) {
+            const trenchLightRamp = smootherstep((wallElapsed - TRENCH_CROSSOVER_WALL) / 0.50);
+            const gameLightScale = lerp(0.22, 1.0, trenchLightRamp);
+            for (let i = 0; i < savedSceneLights.length; i++) {
+                const entry = savedSceneLights[i];
+                entry.light.intensity = entry.origIntensity * gameLightScale;
+            }
+            if (spaceKeyLight) spaceKeyLight.visible = false;
+            if (spaceAmbientLight) spaceAmbientLight.visible = false;
+            return;
+        }
+
+        const spaceEnv = smootherstep((wallElapsed - 2.4) / 0.7);
         const gameLightScale = lerp(1.0, 0.05, spaceEnv);
         for (let i = 0; i < savedSceneLights.length; i++) {
             const entry = savedSceneLights[i];
