@@ -26,9 +26,9 @@
     'use strict';
 
     const TOTAL_DURATION = 13.5; // Canonical spline domain (all C¹/C² keyframes live on 0..13.5)
-    const REAL_DURATION = 16.0;  // Exact wall-clock duration: Act1 0-3.0s, Act2 3.0-9.0s (6s brisk space flight), Act3 9.0-12.7s, Act4 12.7-16.0s
+    const REAL_DURATION = 14.0;  // Exact wall-clock duration: Act1 0-3.0s, Act2 3.0-9.0s (6s brisk flight), Act3 9.0-12.7s, Act4 12.7-14.0s (immediate cockpit zoom!)
     const ACT1_WALL_END = 3.0;
-    const TRENCH_CROSSOVER_WALL = 12.9; // Exact crossover when equatorial trench fills viewport -> Luke & camera are ALREADY INSIDE opaque trenchSegments!
+    const TRENCH_CROSSOVER_WALL = 12.9; // Exact crossover when Luke rolls into equatorial trench mouth -> 1.1s rapid zoom straight into cockpit!
     const TRENCH_HALF_W = 21.0;       // Exact TRENCH_WIDTH / 2 (42 / 2) in game.js
     const TRENCH_FLOOR_Y = -10.0;     // Exact TRENCH_FLOOR_Y in game.js
     const DS_BASE_RADIUS = 260.0;     // ONE SOLID 260r Death Star sphere matching exact reference photo!
@@ -260,13 +260,13 @@
         true
     );
 
-    // Smooth C¹ Monotone Time-Warp Spline mapping 16.0s wall-clock journey -> 13.5s canonical splines:
+    // Smooth C¹ Monotone Time-Warp Spline mapping 14.0s wall-clock journey -> 13.5s canonical splines:
     //   0.0s–3.0s   (3.0s): Act 1 Yavin 4 spherical planet takeoff & climb to space (Death Star hidden!)
     //   3.0s–9.0s   (6.0s): Act 2 Brisk 6-second deep-space flight from Yavin 4 to the Death Star
-    //   9.0s–12.7s  (3.7s): Act 3 Intense two-way space battle, TIEs & smooth C² staggered separation
-    //   12.7s–16.0s (3.3s): Act 4 Solo Luke banking entry into horizontal equatorial trench & cockpit handoff
+    //   9.0s–12.7s  (3.7s): Act 3 Battle, TIEs, fleet separation & Luke rolling onto his side into equatorial trench
+    //   12.7s–14.0s (1.3s): Act 4 Immediate rapid zoom right after trench entry into (0,0,10) cockpit view!
     const TIME_WARP_SPLINE = buildScalarSpline(
-        [0.0, 3.0, 9.0, 12.7, 16.0],
+        [0.0, 3.0, 9.0, 12.7, 14.0],
         [0.0, 3.2, 6.8, 10.5, 13.5],
         false
     );
@@ -296,7 +296,7 @@
 
     const DS_ROT_Y_SPLINE = buildScalarSpline(
         [3.20, 8.80, 10.70],
-        [0.0,   0.0, -0.42],
+        [0.0,   0.0, -0.55],
         true
     );
 
@@ -2588,17 +2588,23 @@
             const trenchScrollSpeed = showTrench ? 178 : 0;
             scrollEnvironment(safeDt, trenchScrollSpeed, starScrollSpeed);
 
-            // 5. Luke's Red 5 X-Wing: flies straight & level (ZERO sideways roll/tilt!) right into the middle horizontal equatorial trench -> (0,0,0)
+            // 5. Luke's Red 5 X-Wing: ONLY Luke's ship rolls onto its side (~83° knife-edge roll, 1.45 rad) as he curves around
+            //    the Death Star into the horizontal equatorial trench (11.4s..13.0s), then rapidly levels to 0 for immediate cockpit zoom (13.0s..14.0s)!
             const lukePos = evalVec3Spline(LUKE_SPLINE, tClamped);
             const lukeAtt = evalShipAttitude(function (ts) {
                 return evalVec3Spline(LUKE_SPLINE, ts);
             }, tClamped, 0.03);
+            const rollIn = smootherstep((wallClamped - 11.4) / 1.35);
+            const rollOut = 1 - smootherstep((wallClamped - 12.95) / 0.85);
+            const knifeEdgeRoll = 1.45 * rollIn * rollOut;
+            const curveXOffset = Math.sin(clamp01((wallClamped - 11.4) / 2.2) * Math.PI) * 1.15;
+            const finalLukeRoll = wallClamped >= 13.85 ? 0.0 : (lukeAtt.roll * (1 - rollIn * rollOut) + knifeEdgeRoll);
 
             if (lukeShip) {
                 // Hide Red 5 exterior right as camera glides cleanly inside the cockpit canopy (13.15s)
                 lukeShip.visible = tClamped < 13.15;
-                lukeShip.position.set(lukePos.x, lukePos.y, lukePos.z);
-                lukeShip.rotation.set(lukeAtt.pitch, lukeAtt.yaw, lukeAtt.roll);
+                lukeShip.position.set(lukePos.x + curveXOffset, lukePos.y, lukePos.z);
+                lukeShip.rotation.set(lukeAtt.pitch, lukeAtt.yaw, finalLukeRoll);
             }
 
             // 6. Allied Rebel Squadron (Runway Takeoff -> V-Formation -> C² Staggered Peel-Off)

@@ -1,7 +1,7 @@
 /* ==========================================================================
    IntroMusic — Heroic 4-Act Cinematic Star Wars Fanfare (Web Audio API)
    Pure procedural synthesis (zero external assets), synchronized to the
-   16.0-second 4-act opening journey at a driving ~143 BPM (beat = 0.42s,
+   14.0-second 4-act opening journey at a driving ~143 BPM (beat = 0.42s,
    8th = 0.21s — energetic from t = 0.0s, never stretched or slow):
      Act 1 (0.0s–3.0s):   Immediate Yavin 4 Takeoff Fanfare — crisp brass
                           pickup + punchy timpani & snare launch cadence
@@ -10,13 +10,14 @@
                           driving 8th-note low-string & horn ostinato,
                           heroic brass melody (Theme A -> rising modulated
                           Theme A') as the Death Star looms larger
-     Act 3 (9.0s–12.7s):  Space Battle Climax — dramatic cymbal crash,
+     Act 3 (9.0s–12.2s):  Space Battle Climax — dramatic cymbal crash,
                           rapid war drums, bold battle brass stabs & soaring
                           upper strings as the fleet engages & separates
-     Act 4 (12.7s–16.0s): Equatorial Trench Dive Finale — accelerating
-                          crescendo resolving on a grand triumphant
-                          Bb-Major brass chord at 14.7s & smooth fade out
-                          by 16.0s
+     Act 4 (12.2s–14.0s): Knife-Edge Equatorial Trench Entry Finale —
+                          urgent crescendo hitting a grand triumphant
+                          Bb-Major brass climax at 12.8s as Luke rolls
+                          into the trench & fades smoothly into cockpit
+                          gameplay at 14.0s
 
    Ultra-lightweight Web Audio architecture:
      - ZERO ConvolverNode / FFT convolution reverb (uses a lightweight
@@ -26,13 +27,13 @@
        so play() creates minimal nodes at t=0 with zero main-thread hitch
 
    Public API:
-     window.IntroMusic.play(audioCtx, durationSec = 16.0)
+     window.IntroMusic.play(audioCtx, durationSec = 14.0)
      window.IntroMusic.stop()
    ========================================================================== */
 (function (global) {
     'use strict';
 
-    const DEFAULT_DURATION = 16.0;
+    const DEFAULT_DURATION = 14.0;
     const LOOKAHEAD_SEC = 1.2;
     const SCHEDULER_INTERVAL_MS = 250;
 
@@ -129,7 +130,7 @@
         }, 180);
     }
 
-    // Pre-build the complete 16.0s event timeline once (sorted by start time)
+    // Pre-build the complete 14.0s event timeline once (sorted by start time)
     // Event format: [timeSec, kind, a, b, c, d]
     //   kind: 'B' brass, 'H' horn, 'S' string, 'O' ostinato, 'T' timpani, 'N' snare, 'C' cymbal
     function buildScoreEvents() {
@@ -197,26 +198,21 @@
             [10.62, N.Eb5, 0.28, 0.36, 1.26], [10.62, N.G4,  0.28, 0.20, 0.98],
             [10.94, N.D5,  0.28, 0.36, 1.26],
             [11.26, N.Eb5, 0.28, 0.37, 1.28],
-            [11.58, N.F5,  0.34, 0.38, 1.30], [11.58, N.Bb4, 0.34, 0.22, 1.02],
-            [11.96, N.G5,  0.32, 0.38, 1.32], [11.96, N.C5,  0.32, 0.22, 1.02],
-            [12.32, N.Ab5, 0.34, 0.39, 1.34], [12.32, N.Eb5, 0.34, 0.23, 1.04]
+            [11.58, N.F5,  0.30, 0.38, 1.30], [11.58, N.Bb4, 0.30, 0.22, 1.02],
+            [11.90, N.G5,  0.26, 0.39, 1.32], [11.90, N.C5,  0.26, 0.22, 1.02]
         ];
 
-        // --- ACT 4 (12.7s–16.0s): Equatorial Trench Dive Finale -> Triumphant Bb-Major Climax at 14.7s ---
-        ev.push([12.70, 'C', 1.98, 0.22, false]);
+        // --- ACT 4 (12.2s–14.0s): Knife-Edge Equatorial Trench Entry -> Triumphant Bb-Major Climax at 12.8s ---
+        ev.push([11.65, 'C', 1.15, 0.22, false]);
         const act4Dive = [
-            [12.70, N.F5,  0.22, 0.37, 1.28],
-            [12.96, N.G5,  0.22, 0.38, 1.30],
-            [13.22, N.A5,  0.22, 0.39, 1.32],
-            [13.48, N.Bb5, 0.34, 0.39, 1.34], [13.48, N.D5,  0.34, 0.23, 1.04],
-            [13.86, N.F5,  0.24, 0.37, 1.30],
-            [14.14, N.G5,  0.24, 0.38, 1.32],
-            [14.42, N.A5,  0.24, 0.39, 1.34],
-            [14.70, N.Bb5, 1.18, 0.39, 1.34],
-            [14.70, N.F5,  1.18, 0.28, 1.16],
-            [14.70, N.D5,  1.18, 0.24, 1.04],
-            [14.70, N.Bb4, 1.18, 0.22, 0.96],
-            [14.70, N.F4,  1.18, 0.19, 0.90]
+            [12.20, N.F5,  0.18, 0.37, 1.30],
+            [12.40, N.G5,  0.18, 0.38, 1.32],
+            [12.60, N.A5,  0.18, 0.39, 1.34],
+            [12.80, N.Bb5, 1.08, 0.39, 1.34],
+            [12.80, N.F5,  1.08, 0.28, 1.16],
+            [12.80, N.D5,  1.08, 0.24, 1.04],
+            [12.80, N.Bb4, 1.08, 0.22, 0.96],
+            [12.80, N.F4,  1.08, 0.19, 0.90]
         ];
 
         const brassGroups = [act1Brass, themeA, themeAPrime, act3Battle, act4Dive];
@@ -233,24 +229,24 @@
             [0.04,  N.Bb4, 2.86, 0.10],
             [3.00,  N.F5,  3.05, 0.10],
             [6.20,  N.G5,  2.65, 0.11],
-            [9.00,  N.Bb5, 1.90, 0.12],
-            [11.00, N.Ab5, 1.60, 0.12],
-            [12.70, N.F5,  1.90, 0.12],
-            [14.70, N.Bb5, 1.16, 0.14]
+            [9.00,  N.Bb5, 1.75, 0.12],
+            [10.85, N.Ab5, 1.30, 0.12],
+            [12.20, N.F5,  0.56, 0.12],
+            [12.80, N.Bb5, 1.04, 0.14]
         ];
         for (let i = 0; i < strings.length; i++) {
             const s = strings[i];
             ev.push([s[0], 'S', s[1], s[2], s[3]]);
         }
 
-        // Driving 143 BPM 8th-note low-string & horn ostinato (0.02s -> 14.60s, strong from t=0.02s!)
+        // Driving 143 BPM 8th-note low-string & horn ostinato (0.02s -> 12.70s, strong from t=0.02s!)
         const ostAct1 = [N.Bb2, N.Bb2, N.F2, N.Bb2, N.Eb2, N.Eb2, N.F2, N.F2];
         const ostThemeA = [N.Bb2, N.Bb2, N.F2, N.Bb2, N.Eb2, N.Eb2, N.F2, N.G2, N.C2, N.C2, N.F2, N.F2];
         const ostThemeAPrime = [N.C2, N.C2, N.G2, N.C2, N.Eb2, N.Eb2, N.Bb2, N.Eb2, N.F2, N.F2, N.C2, N.F2];
         const ostBattle = [N.Bb2, N.F2, N.Ab2, N.Eb2, N.G2, N.D2, N.F2, N.C2];
 
         let stepIdx = 0;
-        for (let t = 0.02; t < 14.60; t += 0.21) {
+        for (let t = 0.02; t < 12.70; t += 0.21) {
             let pattern;
             let energy;
             if (t < 3.00) {
@@ -272,19 +268,19 @@
             stepIdx++;
         }
 
-        // Punchy timpani & crisp military snare march/battle cadence (0.02s -> 14.60s, prominent across ALL acts!)
+        // Punchy timpani & crisp military snare march/battle cadence (0.02s -> 12.70s, prominent across ALL acts!)
         let beatIdx = 0;
-        for (let t = 0.02; t < 14.60; t += 0.42) {
+        for (let t = 0.02; t < 12.70; t += 0.42) {
             const isBattle = t >= 9.00;
             const isIntense = t >= 6.20;
             const isAct1 = t < 3.00;
 
-            if (beatIdx === 0 || beatIdx % 2 === 0 || isBattle || t >= 12.70) {
+            if (beatIdx === 0 || beatIdx % 2 === 0 || isBattle || t >= 12.20) {
                 const drumNote = (beatIdx % 4 === 0) ? N.Bb1 : (isIntense ? N.C2 : N.F2);
                 const drumLvl = isBattle ? 0.46 : (isIntense ? 0.44 : (isAct1 ? 0.43 : 0.42));
                 ev.push([t, 'T', drumNote, drumLvl]);
             }
-            if (isBattle && (beatIdx % 2 === 1 || t >= 12.70)) {
+            if (isBattle && (beatIdx % 2 === 1 || t >= 12.20)) {
                 ev.push([t + 0.21, 'T', N.F2, 0.37]);
             }
 
@@ -293,15 +289,15 @@
             if (isAct1 || isBattle || beatIdx % 2 === 1) {
                 ev.push([t + 0.21, 'N', snareLvl * 0.86]);
             }
-            if (beatIdx % 4 === 3 || t >= 12.70) {
+            if (beatIdx % 4 === 3 || t >= 12.20) {
                 ev.push([t + 0.315, 'N', snareLvl * 0.80]);
             }
             beatIdx++;
         }
 
-        // Grand finale impact at 14.70s
-        ev.push([14.70, 'T', N.Bb1, 0.50]);
-        ev.push([14.70, 'C', 1.22, 0.21, true]);
+        // Grand finale impact right at 12.80s as Luke rolls into the equatorial trench
+        ev.push([12.80, 'T', N.Bb1, 0.50]);
+        ev.push([12.80, 'C', 1.14, 0.21, true]);
 
         ev.sort(function (a, b) { return a[0] - b[0]; });
         return ev;
@@ -372,11 +368,11 @@
         const dryGain = trackNode(ctx.createGain());
         dryGain.gain.setValueAtTime(0.90, now);
 
-        // Full, clear, loud master level right from t=0.02s through 15.05s -> smooth fade by 16.0s
+        // Full, clear, loud master level right from t=0.02s through 13.15s -> smooth fade by 14.0s
         const masterGain = trackNode(ctx.createGain());
         masterGain.gain.setValueAtTime(0.0001, now);
         masterGain.gain.linearRampToValueAtTime(0.52, now + S(0.025));
-        masterGain.gain.setValueAtTime(0.52, now + S(15.05));
+        masterGain.gain.setValueAtTime(0.52, now + S(13.15));
         masterGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
 
         mixBus.connect(warmthFilter);
