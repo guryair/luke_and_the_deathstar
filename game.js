@@ -231,6 +231,89 @@ class StarWarsAudio {
         noise.stop(now + duration + 0.02);
     }
 
+    playDeathStarExplosion() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime + 0.01;
+
+        // 1. Deep sub-bass seismic core boom
+        const sub = this.ctx.createOscillator();
+        const subGain = this.ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(118, now);
+        sub.frequency.exponentialRampToValueAtTime(24, now + 2.4);
+        subGain.gain.setValueAtTime(0.001, now);
+        subGain.gain.linearRampToValueAtTime(0.56, now + 0.03);
+        subGain.gain.exponentialRampToValueAtTime(0.0005, now + 2.6);
+        sub.connect(subGain);
+        subGain.connect(this.ctx.destination);
+        sub.start(now);
+        sub.stop(now + 2.65);
+
+        // 2. Massive layered noise explosion + Praxis shockwave crackle (reusing cached noiseBuffer!)
+        if (this.noiseBuffer) {
+            const rumble = this.ctx.createBufferSource();
+            rumble.buffer = this.noiseBuffer;
+            rumble.loop = true;
+            const rumbleLP = this.ctx.createBiquadFilter();
+            rumbleLP.type = 'lowpass';
+            rumbleLP.frequency.setValueAtTime(520, now);
+            rumbleLP.frequency.exponentialRampToValueAtTime(42, now + 3.1);
+            const rumbleGain = this.ctx.createGain();
+            rumbleGain.gain.setValueAtTime(0.001, now);
+            rumbleGain.gain.linearRampToValueAtTime(0.54, now + 0.025);
+            rumbleGain.gain.exponentialRampToValueAtTime(0.0005, now + 3.15);
+            rumble.connect(rumbleLP);
+            rumbleLP.connect(rumbleGain);
+            rumbleGain.connect(this.ctx.destination);
+            rumble.start(now);
+            rumble.stop(now + 3.2);
+
+            const crackle = this.ctx.createBufferSource();
+            crackle.buffer = this.noiseBuffer;
+            crackle.loop = true;
+            const crackleBP = this.ctx.createBiquadFilter();
+            crackleBP.type = 'bandpass';
+            crackleBP.frequency.setValueAtTime(1650, now);
+            crackleBP.frequency.exponentialRampToValueAtTime(240, now + 1.55);
+            crackleBP.Q.setValueAtTime(0.9, now);
+            const crackleGain = this.ctx.createGain();
+            crackleGain.gain.setValueAtTime(0.001, now);
+            crackleGain.gain.linearRampToValueAtTime(0.36, now + 0.015);
+            crackleGain.gain.exponentialRampToValueAtTime(0.0005, now + 1.6);
+            crackle.connect(crackleBP);
+            crackleBP.connect(crackleGain);
+            crackleGain.connect(this.ctx.destination);
+            crackle.start(now);
+            crackle.stop(now + 1.65);
+        }
+
+        // 3. Triumphant Star Wars Victory Brass Fanfare Chord (Bb Major swelling out of the blast!)
+        const fanfareStart = now + 0.72;
+        const chordFreqs = [233.08, 293.66, 349.23, 466.16, 698.46]; // Bb3, D4, F4, Bb4, F5
+        chordFreqs.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const filter = this.ctx.createBiquadFilter();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, fanfareStart);
+            osc.detune.setValueAtTime((idx % 2 === 0 ? -5 : 5), fanfareStart);
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(850, fanfareStart);
+            filter.frequency.exponentialRampToValueAtTime(2600, fanfareStart + 0.45);
+            filter.frequency.exponentialRampToValueAtTime(1250, fanfareStart + 2.35);
+            const peak = idx === 4 ? 0.075 : 0.095;
+            gain.gain.setValueAtTime(0.0005, fanfareStart);
+            gain.gain.linearRampToValueAtTime(peak, fanfareStart + 0.28);
+            gain.gain.setValueAtTime(peak * 0.88, fanfareStart + 1.65);
+            gain.gain.exponentialRampToValueAtTime(0.0005, fanfareStart + 2.45);
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(fanfareStart);
+            osc.stop(fanfareStart + 2.5);
+        });
+    }
+
     playR2Beep() {
         if (!this.ctx) return;
         const now = this.ctx.currentTime;
@@ -1111,6 +1194,7 @@ function buildSingleXWingMesh(stripeHex = 0xa82824, trackGlows = false, isPlayer
 
     return xwing;
 }
+window.buildSingleXWingMesh = buildSingleXWingMesh;
 
 function buildPilotGlovedHand(isRight = true, gripMode = 'THROTTLE') {
     // Anatomically sculpted human pilot arm & hand matching Luke Skywalker's Episode IV Rebel Pilot Suit!
@@ -3282,6 +3366,7 @@ function createMillenniumFalconModel() {
 
     return falcon;
 }
+window.createMillenniumFalconModel = createMillenniumFalconModel;
 
 // --- Summon the Millennium Falcon (TAB Key - 1 Use Only, Destroys All Enemies on Screen with Blue Laser!) ---
 function summonMillenniumFalcon() {
@@ -3480,71 +3565,154 @@ function triggerFlash(color, alpha = 0.35) {
     }, 120);
 }
 
-// --- Epic Death Star Destruction Sequence (After Bomb Enters the Port!) ---
+// --- Show Victory End Screen (Called ONLY after VictoryOutro finishes or is skipped!) ---
+let _victoryScreenShown = false;
+function showVictoryEndScreen() {
+    if (_victoryScreenShown) return;
+    _victoryScreenShown = true;
+    state.running = false;
+    setSkipIntroVisible(false);
+    audio.stopEngine();
+    if (window.AmbientBattle) {
+        window.AmbientBattle.stop();
+    }
+    if (introCaption) {
+        introCaption.classList.add('hidden');
+    }
+    forceBanner.classList.add('hidden');
+    if (cockpitOverlay) {
+        cockpitOverlay.classList.remove('intro-hidden');
+    }
+    trenchSegments.forEach(seg => {
+        seg.visible = true;
+        applyTrenchSegmentCurve(seg);
+    });
+    endTitle.textContent = '🏆 ניצחון בגלקסיה! 🏆';
+    endSubtitle.textContent = 'כמו בסרט האמיתי! קלעת את הפצצה ישירות לתוך פתח הפליטה התרמי והשמדת את כוכב המוות!';
+    endStats.innerHTML = `
+        <div>ניקוד סופי: <strong>${state.score + 2000}</strong></div>
+        <div>מגיני חללית שנותרו: <strong>${Math.ceil(state.shields)}%</strong></div>
+        <div>סטטוס משימה: <strong>פצצת הפרוטון חדרה לפתח והשמידה את כוכב המוות 💥</strong></div>
+    `;
+    endScreen.classList.remove('hidden');
+}
+
+// --- Epic Death Star Destruction Sequence (VICTORY ONLY — After Bomb Enters the Port!) ---
 function triggerDeathStarDestruction() {
     if (state.explodingDeathStar) return;
     state.explodingDeathStar = true;
+    state.running = false;
+    _victoryScreenShown = false;
 
+    audio.init();
+    audio.stopEngine();
     audio.playExplosion(true);
     audio.playR2Beep();
-    r2Message.textContent = '🤖 R2-D2: פגיעה מדויקת בפתח הפליטה! הליבה קורסת!';
-    forceBanner.textContent = '💥 בום! הפצצה נכנסה לפתח הפליטה ופוצצה את כוכב המוות! 💥';
-    forceBanner.classList.remove('hidden');
+    triggerFlash('#00e5ff', 0.65);
 
-    // Destroy all remaining chasing TIE fighters
-    enemies.forEach(e => {
-        createExplosion(e.position, 0xff5252, 18, 1.2);
-        scene.remove(e);
-    });
+    if (window.AmbientBattle) {
+        window.AmbientBattle.stop();
+    }
+
+    // Clear all active gameplay combat entities cleanly before launching the cinematic Victory Escape Outro
+    enemies.forEach(e => scene.remove(e));
     enemies.length = 0;
+    playerLasers.forEach(l => scene.remove(l));
+    playerLasers.length = 0;
+    enemyLasers.forEach(l => scene.remove(l));
+    enemyLasers.length = 0;
+    bombs.forEach(b => scene.remove(b));
+    bombs.length = 0;
+    homingMissiles.forEach(m => scene.remove(m));
+    homingMissiles.length = 0;
+    falconBeams.forEach(fb => scene.remove(fb.mesh));
+    falconBeams.length = 0;
+    turrets.forEach(t => scene.remove(t));
+    turrets.length = 0;
+    particles.forEach(p => {
+        scene.remove(p);
+        if (p.material) p.material.dispose();
+    });
+    particles.length = 0;
+    if (wingmanLeftGroup) wingmanLeftGroup.visible = false;
+    if (wingmanRightGroup) wingmanRightGroup.visible = false;
+    if (state.falconEvent && state.falconEvent.mesh) {
+        scene.remove(state.falconEvent.mesh);
+    }
+    state.falconEvent = null;
+    exhaustPortGroup.visible = false;
+    forceBanner.classList.add('hidden');
+    startScreen.classList.add('hidden');
+    endScreen.classList.add('hidden');
 
-    // Massive eruption out of the exhaust port shaft first
-    const portPos = exhaustPortGroup.position.clone();
-    portPos.y = -5;
-    createExplosion(portPos, 0x00e5ff, 80, 2.8);
-    triggerFlash('#00e5ff', 0.75);
-
-    // Chain reaction explosions ripping along the trench & erupting across the Death Star surface!
-    setTimeout(() => {
-        audio.playExplosion(true);
-        createExplosion(portPos, 0xffea00, 95, 3.6);
-        createExplosion(new THREE.Vector3(-24, 16, portPos.z - 45), 0xff1744, 65, 3.8);
-        createExplosion(new THREE.Vector3(24, 18, portPos.z - 65), 0xff6d00, 65, 3.8);
-        createExplosion(new THREE.Vector3(0, 8, portPos.z - 105), 0xffea00, 90, 4.4);
-        triggerFlash('#ffffff', 0.9);
-        exhaustPortGroup.visible = false;
-    }, 650);
-
-    setTimeout(() => {
-        audio.playExplosion(true);
-        createExplosion(new THREE.Vector3(-34, 22, -90), 0xff5722, 70, 4.2);
-        createExplosion(new THREE.Vector3(34, 22, -110), 0xffab00, 70, 4.2);
-        triggerFlash('#ff9100', 0.65);
-    }, 1350);
-
-    setTimeout(() => {
-        state.running = false;
-        audio.stopEngine();
-        if (window.AmbientBattle) {
-            window.AmbientBattle.stop();
+    if (window.VictoryOutro) {
+        shipGroup.visible = false;
+        if (cockpitOverlay) {
+            cockpitOverlay.classList.add('intro-hidden');
         }
-        endTitle.textContent = '🏆 ניצחון בגלקסיה! 🏆';
-        endSubtitle.textContent = 'כמו בסרט האמיתי! קלעת את הפצצה ישירות לתוך פתח הפליטה התרמי והשמדת את כוכב המוות!';
-        endStats.innerHTML = `
-            <div>ניקוד סופי: <strong>${state.score + 2000}</strong></div>
-            <div>מגיני חללית שנותרו: <strong>${Math.ceil(state.shields)}%</strong></div>
-            <div>סטטוס משימה: <strong>פצצת הפרוטון חדרה לפתח והשמידה את כוכב המוות 💥</strong></div>
-        `;
-        endScreen.classList.remove('hidden');
-    }, 2500);
+        setSkipIntroVisible(true);
+        window.VictoryOutro.start({
+            scene,
+            camera,
+            deathStarGreebleTex,
+            fireGlowTex,
+            buildXWing: () => buildSingleXWingMesh(0xa82824, false, false),
+            buildFalcon: createMillenniumFalconModel,
+            setTrenchVisible: (vis) => {
+                trenchSegments.forEach(seg => {
+                    seg.visible = !!vis;
+                    if (vis) applyTrenchSegmentCurve(seg);
+                });
+            },
+            setCockpitVisible: (vis) => {
+                shipGroup.visible = !!vis;
+                if (cockpitOverlay) {
+                    cockpitOverlay.classList.toggle('intro-hidden', !vis);
+                }
+            },
+            setAmbientVisible: (vis) => {
+                if (!vis && window.AmbientBattle) {
+                    window.AmbientBattle.stop();
+                }
+            },
+            onCaption: (text, visible) => {
+                if (!introCaption) return;
+                if (visible && text) {
+                    introCaption.textContent = text;
+                    introCaption.classList.remove('hidden');
+                } else {
+                    introCaption.classList.add('hidden');
+                }
+            },
+            onExplosionBoom: () => {
+                audio.init();
+                audio.playDeathStarExplosion();
+                triggerFlash('#fff6d6', 0.85);
+            },
+            onComplete: () => {
+                showVictoryEndScreen();
+            }
+        });
+    } else {
+        showVictoryEndScreen();
+    }
 }
 
-// --- Game Over ---
+window._triggerVictoryForTest = () => {
+    state.explodingDeathStar = false;
+    triggerDeathStarDestruction();
+};
+window._triggerDefeatForTest = () => {
+    triggerGameOver();
+};
+
+// --- Game Over (DEFEAT ONLY — Goes straight to #end-screen, NEVER plays VictoryOutro!) ---
 function triggerGameOver(
     customTitle = '💥 החללית נפגעה! 💥',
     customSubtitle = 'חלליות ה-TIE הרודפות פגעו ב-X-Wing שלך בתעלת כוכב המוות. נסה שוב!'
 ) {
     state.running = false;
+    setSkipIntroVisible(false);
     audio.stopEngine();
     if (window.AmbientBattle) {
         window.AmbientBattle.stop();
@@ -3571,6 +3739,9 @@ function startGameWithIntro() {
     endScreen.classList.add('hidden');
     forceBanner.classList.add('hidden');
 
+    if (window.VictoryOutro) {
+        window.VictoryOutro.stopAndHide();
+    }
     if (window.AmbientBattle) {
         window.AmbientBattle.stop();
     }
@@ -3633,9 +3804,15 @@ function startGameWithIntro() {
     }
 }
 
-// --- Skip Opening Intro Immediately into First-Person Cockpit Gameplay ---
+// --- Skip Opening Intro OR Victory Outro Immediately ---
 function skipIntroAnimation() {
     if (state.running) return;
+    if (window.VictoryOutro && window.VictoryOutro.isPlaying()) {
+        setSkipIntroVisible(false);
+        window.VictoryOutro.stopAndHide();
+        showVictoryEndScreen();
+        return;
+    }
     if (!window.IntroBattle || !window.IntroBattle.isActive()) {
         setSkipIntroVisible(false);
         return;
@@ -4252,6 +4429,9 @@ function animate(now) {
     if (!state.running && window.IntroBattle && window.IntroBattle.isActive()) {
         // 3-Act Space-Battle Opening Intro (runs right after clicking START with full music + laser battle + Luke's dive into trench!)
         window.IntroBattle.update(dt, now);
+    } else if (!state.running && window.VictoryOutro && window.VictoryOutro.isPlaying()) {
+        // 6.5s Victory Escape & Death Star Explosion Outro (ONLY on victory!)
+        window.VictoryOutro.update(dt, now);
     } else if (!state.running) {
         // Gentle live trench cruise behind the START / END screen
         const idleScroll = 42;
