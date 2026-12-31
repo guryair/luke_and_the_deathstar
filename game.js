@@ -2741,109 +2741,544 @@ function fireHomingMissile() {
     homingMissiles.push(missile);
 }
 
-// --- Build a 3D Millennium Falcon Model (YT-1300 Corellian Freighter, Summoned via TAB) ---
+// --- Procedural Weathered Millennium Falcon Hull Texture (512x512 CanvasTexture, cached) ---
+let _falconHullTex = null;
+function createFalconHullTexture() {
+    if (_falconHullTex) return _falconHullTex;
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    // Warm off-white / weathered Corellian light steel-gray base
+    ctx.fillStyle = '#d3d0c8';
+    ctx.fillRect(0, 0, size, size);
+
+    const cx = size * 0.5;
+    const cy = size * 0.5;
+    const saucerR = 158; // matches saucer R=4.55 mapped across 15.2 world units
+
+    // Subtle deterministic PRNG so texture is crisp & repeatable
+    let seed = 1977;
+    function rand() {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+    }
+
+    // Outer rectangular armor plate grid (covers forward mandibles & side extensions)
+    for (let y = 0; y < size; y += 24) {
+        for (let x = 0; x < size; x += 32) {
+            const shade = 202 + Math.floor(rand() * 24);
+            ctx.fillStyle = `rgb(${shade}, ${shade - 2}, ${shade - 8})`;
+            ctx.fillRect(x + 1, y + 1, 30, 22);
+            ctx.strokeStyle = 'rgba(34, 38, 44, 0.42)';
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(x + 0.5, y + 0.5, 31, 23);
+        }
+    }
+
+    // Radial pie-slice Corellian saucer hull panels (24 wedges x 3 concentric rings)
+    const rings = [42, 86, 126, saucerR];
+    const wedges = 24;
+    for (let rIdx = 0; rIdx < rings.length - 1; rIdx++) {
+        const r0 = rings[rIdx];
+        const r1 = rings[rIdx + 1];
+        for (let w = 0; w < wedges; w++) {
+            const a0 = (w / wedges) * Math.PI * 2;
+            const a1 = ((w + 1) / wedges) * Math.PI * 2;
+            const v = 196 + Math.floor(rand() * 30);
+            ctx.beginPath();
+            ctx.arc(cx, cy, r1, a0, a1);
+            ctx.arc(cx, cy, r0, a1, a0, true);
+            ctx.closePath();
+            ctx.fillStyle = `rgb(${v}, ${v - 2}, ${v - 7})`;
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(32, 36, 42, 0.55)';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+
+            // Subtle interior maintenance hatch / panel seam on alternating wedges
+            if (rand() < 0.45) {
+                const am = (a0 + a1) * 0.5;
+                const rm = (r0 + r1) * 0.5;
+                ctx.save();
+                ctx.translate(cx + Math.cos(am) * rm, cy + Math.sin(am) * rm);
+                ctx.rotate(am);
+                ctx.fillStyle = rand() < 0.35 ? 'rgba(65, 70, 76, 0.42)' : 'rgba(232, 230, 222, 0.55)';
+                ctx.fillRect(-7, -4, 14, 8);
+                ctx.strokeStyle = 'rgba(30, 34, 40, 0.5)';
+                ctx.lineWidth = 0.9;
+                ctx.strokeRect(-7, -4, 14, 8);
+                ctx.restore();
+            }
+        }
+    }
+
+    // Subtle weathered rusty-red / terracotta accent wedges on the saucer (matching photo!)
+    const redWedges = [
+        { r0: 112, r1: 152, a0: -1.95, a1: -1.78 },
+        { r0: 112, r1: 152, a0: -1.36, a1: -1.19 },
+        { r0: 46,  r1: 72,  a0: -0.35, a1: 0.12 },
+        { r0: 46,  r1: 72,  a0: 2.85,  a1: 3.30 },
+        { r0: 94,  r1: 124, a0: 0.45,  a1: 0.62 }
+    ];
+    ctx.fillStyle = 'rgba(142, 73, 60, 0.68)';
+    redWedges.forEach(rw => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, rw.r1, rw.a0, rw.a1);
+        ctx.arc(cx, cy, rw.r0, rw.a1, rw.a0, true);
+        ctx.closePath();
+        ctx.fill();
+    });
+
+    // Dark carbon blast-scorch & oil weathering streaks (like the front-right hull scorch in photo!)
+    const scorches = [
+        { x: cx + 62, y: cy - 82, rx: 24, ry: 11, rot: -0.45, a: 0.42 },
+        { x: cx - 54, y: cy + 78, rx: 28, ry: 14, rot: 0.3, a: 0.28 },
+        { x: cx + 30, y: cy + 96, rx: 32, ry: 14, rot: -0.2, a: 0.26 },
+        { x: cx - 72, y: cy - 64, rx: 18, ry: 9,  rot: 0.5, a: 0.24 }
+    ];
+    scorches.forEach(sc => {
+        ctx.save();
+        ctx.translate(sc.x, sc.y);
+        ctx.rotate(sc.rot);
+        const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, sc.rx);
+        grad.addColorStop(0, `rgba(24, 22, 20, ${sc.a})`);
+        grad.addColorStop(0.55, `rgba(45, 42, 38, ${sc.a * 0.45})`);
+        grad.addColorStop(1, 'rgba(45, 42, 38, 0)');
+        ctx.fillStyle = grad;
+        ctx.scale(1, sc.ry / sc.rx);
+        ctx.beginPath();
+        ctx.arc(0, 0, sc.rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
+
+    // Fine directional airflow grime streaks & micro-rivet detailing
+    for (let i = 0; i < 140; i++) {
+        const sx = rand() * size;
+        const sy = rand() * size;
+        const len = 10 + rand() * 34;
+        ctx.strokeStyle = `rgba(38, 36, 32, ${0.07 + rand() * 0.14})`;
+        ctx.lineWidth = 0.8 + rand() * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + (rand() - 0.5) * 4, sy + len);
+        ctx.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.anisotropy = 4;
+    _falconHullTex = tex;
+    return tex;
+}
+
+// --- Cached Photorealistic 3D Millennium Falcon Geometries & Materials (~6 merged draw calls!) ---
+let _falconAssets = null;
+function getFalconAssets() {
+    if (_falconAssets) return _falconAssets;
+
+    const hullGeos = [];
+    const trimGeos = [];
+    const darkGeos = [];
+    const redGeos = [];
+    const glassGeos = [];
+    const engineGeos = [];
+
+    function applyPlanarHullUVs(g) {
+        const pos = g.attributes.position;
+        const uv = new Float32Array(pos.count * 2);
+        for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i);
+            const z = pos.getZ(i);
+            uv[i * 2] = Math.min(0.99, Math.max(0.01, 0.5 + x / 15.2));
+            uv[i * 2 + 1] = Math.min(0.99, Math.max(0.01, 0.5 + z / 15.2));
+        }
+        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        return g;
+    }
+
+    function pushGeo(arr, geo, px = 0, py = 0, pz = 0, rx = 0, ry = 0, rz = 0, planarUV = false) {
+        const m = new THREE.Matrix4();
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'XYZ'));
+        m.compose(new THREE.Vector3(px, py, pz), q, new THREE.Vector3(1, 1, 1));
+        geo.applyMatrix4(m);
+        if (planarUV) applyPlanarHullUVs(geo);
+        arr.push(geo);
+    }
+
+    // 1. Flat Beveled Saucer Disc Hull (Upper + Lower tapered cones + recessed mechanical perimeter rim)
+    pushGeo(hullGeos, new THREE.CylinderGeometry(2.30, 4.55, 0.54, 36), 0, 0.44, 0, 0, 0, 0, true);
+    pushGeo(hullGeos, new THREE.CylinderGeometry(4.55, 2.30, 0.48, 36), 0, -0.40, 0, 0, 0, 0, true);
+    pushGeo(darkGeos, new THREE.CylinderGeometry(4.44, 4.44, 0.38, 36), 0, 0.01, 0);
+
+    // Armored perimeter rim blocks & mechanical side greebles around the saucer edge
+    for (let i = 0; i < 32; i++) {
+        const ang = (i / 32) * Math.PI * 2;
+        const x = Math.sin(ang) * 4.48;
+        const z = Math.cos(ang) * 4.48;
+        // Skip rear sublight engine arc (+Z) and front mandible root (-Z)
+        if (z > 2.35 || (z < -2.35 && Math.abs(x) < 3.45)) continue;
+        // Skip lateral docking ring zones
+        if (Math.abs(z - 0.25) < 0.85 && Math.abs(x) > 3.9) continue;
+        pushGeo(i % 2 === 0 ? trimGeos : darkGeos, new THREE.BoxGeometry(0.68, 0.34, 0.28), x, 0.02, z, 0, ang, 0);
+        if (i % 3 === 0) {
+            pushGeo(trimGeos, new THREE.BoxGeometry(0.24, 0.14, 0.42), Math.sin(ang) * 3.85, 0.36, Math.cos(ang) * 3.85, 0, ang, 0);
+        }
+    }
+
+    // 2. Twin Forward Mandibles with Central Front Notch, Mechanical Sidewalls & 4 Dark Recessed Maintenance Bays
+    for (const s of [-1, 1]) {
+        const shape = new THREE.Shape();
+        if (s > 0) {
+            shape.moveTo(0.54, 2.15);
+            shape.lineTo(3.72, 2.15);
+            shape.lineTo(1.74, 7.22);
+            shape.lineTo(0.50, 7.22);
+            shape.closePath();
+        } else {
+            shape.moveTo(-0.50, 7.22);
+            shape.lineTo(-1.74, 7.22);
+            shape.lineTo(-3.72, 2.15);
+            shape.lineTo(-0.54, 2.15);
+            shape.closePath();
+        }
+        const mGeo = new THREE.ExtrudeGeometry(shape, {
+            depth: 0.40,
+            bevelEnabled: true,
+            bevelThickness: 0.13,
+            bevelSize: 0.11,
+            bevelSegments: 2
+        });
+        // Rotate -PI/2 around X so shape +Y -> -Z (forward) and depth Z -> +Y (up)
+        pushGeo(hullGeos, mGeo, 0, -0.20, 0, -Math.PI / 2, 0, 0, true);
+
+        // Dark mechanical sidewall lining inside the central notch + ribs
+        pushGeo(darkGeos, new THREE.BoxGeometry(0.18, 0.42, 4.95), s * 0.46, 0.0, -4.68);
+        for (let rz = -3.0; rz >= -6.9; rz -= 0.78) {
+            pushGeo(trimGeos, new THREE.BoxGeometry(0.14, 0.36, 0.24), s * 0.49, 0.02, rz);
+        }
+
+        // Dark mechanical outer bevel strip along each mandible outer flank
+        const outerLen = Math.hypot(3.72 - 1.74, 7.22 - 2.15);
+        const outerAng = Math.atan2(s * (1.74 - 3.72), -(7.22 - 2.15));
+        pushGeo(darkGeos, new THREE.BoxGeometry(0.24, 0.36, outerLen * 0.94), s * 2.74, -0.02, -4.68, 0, outerAng, 0);
+        for (let k = 0; k < 5; k++) {
+            const frac = (k + 0.5) / 5;
+            const gx = s * THREE.MathUtils.lerp(3.55, 1.88, frac);
+            const gz = THREE.MathUtils.lerp(-2.55, -6.95, frac);
+            pushGeo(trimGeos, new THREE.BoxGeometry(0.20, 0.26, 0.38), gx, 0.0, gz, 0, outerAng, 0);
+        }
+
+        // Armored squared front mandible tip bumper & recessed tip detailing
+        pushGeo(darkGeos, new THREE.BoxGeometry(1.18, 0.44, 0.32), s * 1.12, 0.0, -7.28);
+        pushGeo(trimGeos, new THREE.BoxGeometry(1.24, 0.14, 0.26), s * 1.12, 0.24, -7.24);
+        pushGeo(redGeos,  new THREE.BoxGeometry(0.22, 0.12, 0.08), s * 1.48, 0.02, -7.45);
+
+        // 2 Iconic Dark Recessed Circular Maintenance Bays per Mandible (4 total on top deck!)
+        const bays = [
+            { x: s * 1.62, z: -4.25, r: 0.46 },
+            { x: s * 1.24, z: -5.82, r: 0.40 }
+        ];
+        bays.forEach(b => {
+            // Outer beveled collar ring
+            pushGeo(trimGeos, new THREE.TorusGeometry(b.r + 0.04, 0.065, 8, 20), b.x, 0.35, b.z, Math.PI / 2, 0, 0);
+            // Deep dark circular pit
+            pushGeo(darkGeos, new THREE.CylinderGeometry(b.r, b.r * 0.92, 0.14, 20), b.x, 0.31, b.z);
+            // Internal machinery pipes & cross-strut inside the pit (just like the photo!)
+            pushGeo(trimGeos, new THREE.BoxGeometry(b.r * 1.65, 0.07, 0.09), b.x, 0.36, b.z, 0, s * 0.35, 0);
+            pushGeo(trimGeos, new THREE.BoxGeometry(0.11, 0.08, b.r * 1.35), b.x + s * 0.10, 0.36, b.z, 0, -s * 0.2, 0);
+        });
+
+        // Raised surface sensor boxes & conduits along each mandible
+        pushGeo(trimGeos, new THREE.BoxGeometry(0.42, 0.16, 0.62), s * 1.02, 0.38, -3.55);
+        pushGeo(trimGeos, new THREE.BoxGeometry(0.10, 0.08, 3.65), s * 0.78, 0.36, -5.05);
+        pushGeo(trimGeos, new THREE.BoxGeometry(0.10, 0.08, 2.85), s * 1.98, 0.36, -3.85, 0, s * 0.24, 0);
+
+        // Weathered rusty-red / terracotta accent armor plates at the mandible roots (photo match!)
+        pushGeo(redGeos, new THREE.BoxGeometry(0.68, 0.06, 0.72), s * 2.18, 0.36, -3.35, 0, s * 0.22, 0);
+        pushGeo(redGeos, new THREE.BoxGeometry(0.48, 0.06, 0.56), s * 1.55, 0.36, -2.55, 0, s * 0.12, 0);
+    }
+
+    // Dark recessed central notch forward cargo bulkhead between the twin mandibles
+    pushGeo(darkGeos, new THREE.BoxGeometry(1.12, 0.44, 0.55), 0, 0.02, -2.55);
+    pushGeo(trimGeos, new THREE.BoxGeometry(0.84, 0.16, 0.36), 0, 0.14, -2.72);
+
+    // 3. Raised Central Armored Dorsal Bridge Spine (prominent rectangular spine from turret to front notch!)
+    pushGeo(hullGeos, new THREE.BoxGeometry(1.66, 0.32, 3.45), 0, 0.62, -2.65, 0.065, 0, 0, true);
+    // Raised twin side rails & technical channels on top of the central spine
+    pushGeo(trimGeos, new THREE.BoxGeometry(0.20, 0.14, 3.30), -0.68, 0.76, -2.65, 0.065, 0, 0);
+    pushGeo(trimGeos, new THREE.BoxGeometry(0.20, 0.14, 3.30),  0.68, 0.76, -2.65, 0.065, 0, 0);
+    pushGeo(darkGeos, new THREE.BoxGeometry(0.32, 0.08, 2.95),  0.00, 0.77, -2.68, 0.065, 0, 0);
+    pushGeo(trimGeos, new THREE.BoxGeometry(0.12, 0.10, 2.75), -0.28, 0.79, -2.65, 0.065, 0, 0);
+    pushGeo(trimGeos, new THREE.BoxGeometry(0.12, 0.10, 2.75),  0.28, 0.79, -2.65, 0.065, 0, 0);
+    pushGeo(darkGeos, new THREE.BoxGeometry(1.52, 0.24, 0.22),  0.00, 0.48, -4.42);
+
+    // 4. Circular Central Dorsal Turret Platform & Quad-Laser Turret Well (4 parallel barrels!)
+    pushGeo(hullGeos, new THREE.CylinderGeometry(1.52, 1.72, 0.24, 28), 0, 0.75, 0.12, 0, 0, 0, true);
+    pushGeo(trimGeos, new THREE.TorusGeometry(1.54, 0.075, 8, 28), 0, 0.85, 0.12, Math.PI / 2, 0, 0);
+    // Subtle rusty-red accent plates on left & right of central circular turret platform
+    pushGeo(redGeos, new THREE.BoxGeometry(0.42, 0.05, 0.62), -1.16, 0.87, 0.12, 0, 0.18, 0);
+    pushGeo(redGeos, new THREE.BoxGeometry(0.42, 0.05, 0.62),  1.16, 0.87, 0.12, 0, -0.18, 0);
+
+    // Recessed turret cupola & smoked octagonal glass dome + frame
+    pushGeo(darkGeos, new THREE.CylinderGeometry(0.68, 0.74, 0.18, 20), 0, 0.88, 0.12);
+    pushGeo(glassGeos, new THREE.CylinderGeometry(0.44, 0.62, 0.22, 12), 0, 0.96, 0.12);
+    pushGeo(trimGeos, new THREE.TorusGeometry(0.60, 0.055, 8, 20), 0, 0.95, 0.12, Math.PI / 2, 0, 0);
+    for (let sIdx = 0; sIdx < 4; sIdx++) {
+        pushGeo(trimGeos, new THREE.BoxGeometry(0.05, 0.04, 1.18), 0, 1.07, 0.12, 0, (sIdx * Math.PI) / 4, 0);
+    }
+
+    // 4 Parallel Dark Quad-Laser Cannon Barrels extending forward-up from the dorsal turret
+    const quadOffsets = [
+        [-0.14, 1.09], [0.14, 1.09],
+        [-0.14, 0.97], [0.14, 0.97]
+    ];
+    pushGeo(darkGeos, new THREE.BoxGeometry(0.48, 0.24, 0.44), 0, 1.03, -0.04);
+    quadOffsets.forEach(([bx, by]) => {
+        pushGeo(darkGeos, new THREE.CylinderGeometry(0.042, 0.052, 1.25, 8), bx, by + 0.05, -0.58, Math.PI / 2 + 0.14, 0, 0);
+    });
+
+    // Matching Ventral Turret Bulge on the underside
+    pushGeo(hullGeos, new THREE.CylinderGeometry(1.52, 1.28, 0.22, 24), 0, -0.68, 0.12, 0, 0, 0, true);
+    pushGeo(darkGeos, new THREE.CylinderGeometry(0.55, 0.45, 0.18, 16), 0, -0.82, 0.12);
+
+    // 5. Starboard (+X) Ribbed Cylindrical Cockpit Corridor Tube + Conical Multi-Pane Cockpit Canopy
+    const tubeP0 = new THREE.Vector3(3.15, 0.06, -0.78);
+    const tubeP1 = new THREE.Vector3(4.56, 0.10, -3.12);
+    const tubeMid = new THREE.Vector3().addVectors(tubeP0, tubeP1).multiplyScalar(0.5);
+    const tubeLen = tubeP0.distanceTo(tubeP1);
+    const tubeYaw = Math.atan2(tubeP1.x - tubeP0.x, tubeP1.z - tubeP0.z);
+
+    // Main cylindrical tube (aligned along local Z after rotateX(PI/2), then yawed)
+    const tubeBase = new THREE.CylinderGeometry(0.54, 0.60, tubeLen, 18);
+    tubeBase.rotateX(Math.PI / 2);
+    pushGeo(hullGeos, tubeBase, tubeMid.x, tubeMid.y, tubeMid.z, 0, tubeYaw, 0, true);
+
+    // 6 Ribbed expansion collar rings + dark recessed joint seams along the cockpit corridor tube
+    for (let r = 0; r < 6; r++) {
+        const frac = (r + 0.6) / 6.2;
+        const rxp = THREE.MathUtils.lerp(tubeP0.x, tubeP1.x, frac);
+        const ryp = THREE.MathUtils.lerp(tubeP0.y, tubeP1.y, frac);
+        const rzp = THREE.MathUtils.lerp(tubeP0.z, tubeP1.z, frac);
+        const ringRad = THREE.MathUtils.lerp(0.60, 0.55, frac);
+        pushGeo(trimGeos, new THREE.TorusGeometry(ringRad, 0.052, 8, 18), rxp, ryp, rzp, 0, tubeYaw, 0);
+        pushGeo(darkGeos, new THREE.TorusGeometry(ringRad - 0.01, 0.032, 6, 16), rxp + Math.sin(tubeYaw) * 0.12, ryp, rzp + Math.cos(tubeYaw) * 0.12, 0, tubeYaw, 0);
+    }
+
+    // Fairing gusset blending cockpit tube cleanly into right saucer shoulder
+    pushGeo(hullGeos, new THREE.BoxGeometry(1.15, 0.44, 1.55), 3.35, 0.08, -1.78, 0, 0.45, 0, true);
+
+    // Conical Multi-Pane Cockpit Nose pointing straight forward (-Z) at (+4.58, +0.10, -3.12..-4.95)
+    const cxP = 4.58;
+    const cyP = 0.10;
+    // Armored cylindrical base collar
+    const ckCollar = new THREE.CylinderGeometry(0.60, 0.62, 0.52, 18);
+    ckCollar.rotateX(Math.PI / 2);
+    pushGeo(hullGeos, ckCollar, cxP, cyP, -3.32, 0, 0, 0, true);
+    pushGeo(trimGeos, new THREE.TorusGeometry(0.61, 0.055, 8, 18), cxP, cyP, -3.56);
+
+    // Tapered dark smoked-glass conical canopy (wide at back -3.58, tapered to front nose ring -4.92)
+    const ckGlass = new THREE.CylinderGeometry(0.32, 0.58, 1.34, 16);
+    ckGlass.rotateX(-Math.PI / 2);
+    pushGeo(glassGeos, ckGlass, cxP, cyP, -4.25);
+
+    // Solid metallic lower cheek armor under the conical cockpit
+    const ckCheek = new THREE.CylinderGeometry(0.33, 0.59, 1.34, 12, 1, false, Math.PI * 0.65, Math.PI * 0.70);
+    ckCheek.rotateX(-Math.PI / 2);
+    pushGeo(trimGeos, ckCheek, cxP, cyP - 0.01, -4.25);
+
+    // 8 Metallic Radial Canopy Frame Struts tapering cleanly along the cockpit cone (photo signature!)
+    for (let sIdx = 0; sIdx < 8; sIdx++) {
+        const a = (sIdx / 8) * Math.PI * 2;
+        const pRear = new THREE.Vector3(cxP + Math.cos(a) * 0.585, cyP + Math.sin(a) * 0.585, -3.58);
+        const pFront = new THREE.Vector3(cxP + Math.cos(a) * 0.325, cyP + Math.sin(a) * 0.325, -4.92);
+        const mid = new THREE.Vector3().addVectors(pRear, pFront).multiplyScalar(0.5);
+        const strutLen = pRear.distanceTo(pFront);
+        const strutGeo = new THREE.BoxGeometry(0.052, 0.052, strutLen);
+        const dir = new THREE.Vector3().subVectors(pFront, pRear).normalize();
+        const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+        const mat = new THREE.Matrix4().compose(mid, quat, new THREE.Vector3(1, 1, 1));
+        strutGeo.applyMatrix4(mat);
+        trimGeos.push(strutGeo);
+    }
+    // Mid-cone metallic circumferential window divider ring + iconic circular nose viewring
+    pushGeo(trimGeos, new THREE.TorusGeometry(0.455, 0.042, 8, 18), cxP, cyP, -4.25);
+    pushGeo(trimGeos, new THREE.TorusGeometry(0.32, 0.052, 8, 18), cxP, cyP, -4.92);
+    pushGeo(glassGeos, new THREE.CircleGeometry(0.30, 16), cxP, cyP, -4.93, Math.PI, 0, 0);
+
+    // 6. Port (-X) & Starboard (+X) Lateral Cylindrical Docking Rings
+    for (const s of [-1, 1]) {
+        // Armored side corridor housing jutting out from saucer flank
+        pushGeo(hullGeos, new THREE.BoxGeometry(1.48, 0.66, 1.56), s * 4.35, 0.04, 0.25, 0, 0, 0, true);
+        pushGeo(trimGeos, new THREE.BoxGeometry(1.38, 0.14, 1.12), s * 4.32, 0.42, 0.25);
+        pushGeo(darkGeos, new THREE.BoxGeometry(1.42, 0.24, 0.18), s * 4.34, 0.04, 1.06);
+        pushGeo(darkGeos, new THREE.BoxGeometry(1.42, 0.24, 0.18), s * 4.34, 0.04, -0.56);
+
+        // Protruding cylindrical docking airlock collar + recessed dark hatch ring
+        const dockCyl = new THREE.CylinderGeometry(0.60, 0.65, 0.46, 20);
+        dockCyl.rotateZ(Math.PI / 2);
+        pushGeo(trimGeos, dockCyl, s * 5.08, 0.04, 0.25);
+        pushGeo(trimGeos, new THREE.TorusGeometry(0.58, 0.07, 8, 20), s * 5.31, 0.04, 0.25, 0, Math.PI / 2, 0);
+        const hatchDisc = new THREE.CylinderGeometry(0.52, 0.52, 0.08, 18);
+        hatchDisc.rotateZ(Math.PI / 2);
+        pushGeo(darkGeos, hatchDisc, s * 5.28, 0.04, 0.25);
+    }
+
+    // 7. Front-Left (-X, -Z) Curved Rectangular Sensor Dish (EXACT match to user's reference photo!)
+    const dx = -2.18;
+    const dy = 0.54;
+    const dz = -1.78;
+    // Circular rotating dish turret base + structural mast
+    pushGeo(trimGeos, new THREE.CylinderGeometry(0.32, 0.42, 0.18, 16), dx, dy, dz);
+    pushGeo(darkGeos, new THREE.CylinderGeometry(0.11, 0.14, 0.52, 10), dx, dy + 0.28, dz, -0.18, 0, 0.12);
+    // Concave curved rectangular dish (5 angled segments forming a smooth rectangular radar curve facing forward-left!)
+    const dishYaw = 0.52;
+    const dishPitch = -0.24;
+    const dishCenter = new THREE.Vector3(dx - 0.06, dy + 0.62, dz - 0.08);
+    const dishQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(dishPitch, dishYaw, 0, 'YXZ'));
+    for (let seg = -2; seg <= 2; seg++) {
+        const localX = seg * 0.23;
+        const localZ = -Math.abs(seg) * Math.abs(seg) * 0.036;
+        const segRotY = seg * 0.14;
+        const pLocal = new THREE.Vector3(localX, 0, localZ).applyQuaternion(dishQuat).add(dishCenter);
+        const qFinal = dishQuat.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), segRotY));
+        const panelG = new THREE.BoxGeometry(0.245, 0.66, 0.055);
+        panelG.applyMatrix4(new THREE.Matrix4().compose(pLocal, qFinal, new THREE.Vector3(1, 1, 1)));
+        darkGeos.push(panelG);
+
+        // Top & bottom metallic frame rails on each dish segment
+        for (const ryOff of [-0.33, 0, 0.33]) {
+            const rLocal = new THREE.Vector3(localX, ryOff, localZ - 0.025).applyQuaternion(dishQuat).add(dishCenter);
+            const railG = new THREE.BoxGeometry(0.25, 0.045, 0.055);
+            railG.applyMatrix4(new THREE.Matrix4().compose(rLocal, qFinal, new THREE.Vector3(1, 1, 1)));
+            trimGeos.push(railG);
+        }
+    }
+    // Central radar receiver feed-horn prong projecting forward from the rectangular dish
+    const hornPos = new THREE.Vector3(0, 0, -0.22).applyQuaternion(dishQuat).add(dishCenter);
+    const hornG = new THREE.BoxGeometry(0.08, 0.12, 0.38);
+    hornG.applyMatrix4(new THREE.Matrix4().compose(hornPos, dishQuat, new THREE.Vector3(1, 1, 1)));
+    trimGeos.push(hornG);
+
+    // 8. Rear 6 Dark Recessed Circular Cooling Exhaust Vents (curved arc across rear dorsal deck!)
+    const ventAnglesDeg = [-50, -32, -14, 14, 32, 50];
+    ventAnglesDeg.forEach(deg => {
+        const rad = (deg * Math.PI) / 180;
+        const vr = 2.78;
+        const vx = Math.sin(rad) * vr;
+        const vz = Math.cos(rad) * vr + 0.10;
+        const vy = 0.56;
+        // Tilt slightly outward along the rear saucer slope
+        const slopePitch = Math.cos(rad) * 0.19;
+        const slopeRoll = -Math.sin(rad) * 0.19;
+
+        // Outer beveled metal ring
+        pushGeo(trimGeos, new THREE.TorusGeometry(0.39, 0.06, 8, 20), vx, vy + 0.03, vz, Math.PI / 2 + slopePitch, 0, slopeRoll);
+        // Dark sunken vent well
+        pushGeo(darkGeos, new THREE.CylinderGeometry(0.36, 0.34, 0.14, 18), vx, vy - 0.01, vz, slopePitch, 0, slopeRoll);
+        // Concentric inner metallic cooling louver ring & crossbar
+        pushGeo(trimGeos, new THREE.TorusGeometry(0.21, 0.028, 6, 16), vx, vy + 0.03, vz, Math.PI / 2 + slopePitch, 0, slopeRoll);
+        pushGeo(trimGeos, new THREE.BoxGeometry(0.68, 0.035, 0.05), vx, vy + 0.035, vz, slopePitch, rad, slopeRoll);
+    });
+
+    // Subtle dorsal rear radiator deck conduits between the turret & the 6 vents
+    for (let k = -2; k <= 2; k++) {
+        pushGeo(trimGeos, new THREE.BoxGeometry(0.08, 0.07, 1.35), k * 0.44, 0.65, 1.48, 0.16, k * 0.12, 0);
+    }
+
+    // 9. Wide Glowing Pale-Cyan/White Rear Sublight Engine Strip (+Z arc) + Dark Armored Louver Shroud
+    const engStart = -Math.PI * 0.34;
+    const engSpan = Math.PI * 0.68;
+    // Glowing curved engine core strip
+    pushGeo(engineGeos, new THREE.CylinderGeometry(4.53, 4.53, 0.34, 32, 1, true, engStart, engSpan), 0, 0.02, 0);
+    // Upper & lower dark armored overhang shrouds framing the glowing engine strip
+    pushGeo(darkGeos, new THREE.CylinderGeometry(4.60, 4.62, 0.11, 32, 1, true, engStart - 0.03, engSpan + 0.06), 0, 0.22, 0);
+    pushGeo(darkGeos, new THREE.CylinderGeometry(4.62, 4.60, 0.11, 32, 1, true, engStart - 0.03, engSpan + 0.06), 0, -0.18, 0);
+    // 9 Vertical dark exhaust diffuser louvers across the glowing rear sublight arc
+    for (let i = 0; i <= 8; i++) {
+        const a = engStart + (i / 8) * engSpan;
+        pushGeo(darkGeos, new THREE.BoxGeometry(0.08, 0.40, 0.24), Math.sin(a) * 4.55, 0.02, Math.cos(a) * 4.55, 0, a, 0);
+    }
+
+    _falconAssets = {
+        hullGeo: mergeStaticGeos(hullGeos),
+        trimGeo: mergeStaticGeos(trimGeos),
+        darkGeo: mergeStaticGeos(darkGeos),
+        redGeo: mergeStaticGeos(redGeos),
+        glassGeo: mergeStaticGeos(glassGeos),
+        engineGeo: mergeStaticGeos(engineGeos),
+        hullMat: new THREE.MeshStandardMaterial({
+            map: createFalconHullTexture(),
+            color: 0xffffff,
+            metalness: 0.22,
+            roughness: 0.68
+        }),
+        trimMat: new THREE.MeshStandardMaterial({
+            color: 0xc9c6bc,
+            metalness: 0.32,
+            roughness: 0.58
+        }),
+        darkMat: new THREE.MeshStandardMaterial({
+            color: 0x2c3138,
+            metalness: 0.56,
+            roughness: 0.46
+        }),
+        redMat: new THREE.MeshStandardMaterial({
+            color: 0x8e493b,
+            metalness: 0.18,
+            roughness: 0.72
+        }),
+        glassMat: new THREE.MeshStandardMaterial({
+            color: 0x0d1724,
+            metalness: 0.85,
+            roughness: 0.14,
+            emissive: 0x0a1c2e,
+            emissiveIntensity: 0.6
+        }),
+        engineMat: new THREE.MeshBasicMaterial({
+            color: 0xc4f4ff,
+            side: THREE.DoubleSide
+        }),
+        engineGlowMat: new THREE.SpriteMaterial({
+            map: fireGlowTex,
+            color: 0x7ce6ff,
+            transparent: true,
+            opacity: 0.72,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        })
+    };
+    return _falconAssets;
+}
+
+// --- Build a Photorealistic 3D Millennium Falcon Model (YT-1300 Corellian Freighter, Summoned via TAB) ---
 function createMillenniumFalconModel() {
+    const assets = getFalconAssets();
     const falcon = new THREE.Group();
 
-    const hullMat = new THREE.MeshStandardMaterial({
-        color: 0xd8dee9,
-        metalness: 0.5,
-        roughness: 0.45
-    });
-    const darkDetailMat = new THREE.MeshStandardMaterial({
-        color: 0x475569,
-        metalness: 0.6,
-        roughness: 0.4
-    });
-    const redAccentMat = new THREE.MeshStandardMaterial({
-        color: 0xb71c1c,
-        roughness: 0.5
-    });
-    const engineBlueMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
-    const turretCannonMat = new THREE.MeshBasicMaterial({ color: 0x2979ff });
+    // Only 6 merged mesh draw calls + 3 lightweight additive rear thruster halo sprites!
+    falcon.add(new THREE.Mesh(assets.hullGeo, assets.hullMat));
+    falcon.add(new THREE.Mesh(assets.trimGeo, assets.trimMat));
+    falcon.add(new THREE.Mesh(assets.darkGeo, assets.darkMat));
+    falcon.add(new THREE.Mesh(assets.redGeo, assets.redMat));
+    falcon.add(new THREE.Mesh(assets.glassGeo, assets.glassMat));
+    falcon.add(new THREE.Mesh(assets.engineGeo, assets.engineMat));
 
-    // 1. Main Circular Saucer Disc Hull
-    const saucerGeo = new THREE.CylinderGeometry(4.2, 4.4, 0.85, 32);
-    const saucer = new THREE.Mesh(saucerGeo, hullMat);
-    falcon.add(saucer);
-
-    // Central raised dorsal dome & Quad Laser Turret mount on top & bottom
-    const domeGeo = new THREE.CylinderGeometry(1.4, 2.1, 0.48, 20);
-    const dome = new THREE.Mesh(domeGeo, hullMat);
-    dome.position.y = 0.52;
-    falcon.add(dome);
-
-    // Central Quad Laser Turret with glowing blue cannon barrels
-    const turretPod = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.55, 12), darkDetailMat);
-    turretPod.position.y = 0.9;
-    falcon.add(turretPod);
-
-    [-0.22, 0.22].forEach(bx => {
-        const barrelGeo = new THREE.CylinderGeometry(0.08, 0.08, 1.35, 8);
-        barrelGeo.rotateX(Math.PI / 2);
-        const barrel = new THREE.Mesh(barrelGeo, turretCannonMat);
-        barrel.position.set(bx, 1.05, -0.55);
-        falcon.add(barrel);
-    });
-
-    // 2. Two Iconic Forward Mandibles (המלקחיים הקדמיים של המילניום פלקון pointing to -Z)
-    [-1.15, 1.15].forEach(mx => {
-        const mandibleGeo = new THREE.BoxGeometry(1.35, 0.55, 4.2);
-        const mandible = new THREE.Mesh(mandibleGeo, hullMat);
-        mandible.position.set(mx, 0, -4.4);
-        mandible.rotation.y = mx < 0 ? -0.11 : 0.11;
-        falcon.add(mandible);
-
-        // Red Rebel markings on the mandibles
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.58, 1.5), redAccentMat);
-        stripe.position.set(mx * 0.95, 0, -4.6);
-        falcon.add(stripe);
-    });
-
-    // 3. Side Docking Rings (Left & Right)
-    [-4.1, 4.1].forEach(sx => {
-        const dockGeo = new THREE.CylinderGeometry(0.75, 0.75, 0.7, 12);
-        dockGeo.rotateZ(Math.PI / 2);
-        const dock = new THREE.Mesh(dockGeo, darkDetailMat);
-        dock.position.set(sx, 0, -0.2);
-        falcon.add(dock);
-    });
-
-    // 4. Iconic Offset Starboard Cockpit & Angled Corridor on the Right Side (+X)
-    const corridorGeo = new THREE.CylinderGeometry(0.48, 0.52, 2.8, 12);
-    corridorGeo.rotateZ(Math.PI / 2);
-    const corridor = new THREE.Mesh(corridorGeo, hullMat);
-    corridor.position.set(3.8, 0.05, -1.6);
-    corridor.rotation.y = 0.42;
-    falcon.add(corridor);
-
-    const cockpitGeo = new THREE.CylinderGeometry(0.38, 0.55, 2.1, 12);
-    cockpitGeo.rotateX(Math.PI / 2);
-    const cockpit = new THREE.Mesh(cockpitGeo, darkDetailMat);
-    cockpit.position.set(4.85, 0.05, -2.85);
-    falcon.add(cockpit);
-
-    // 5. Sensor Dish on Port Side (-X)
-    const dishGeo = new THREE.CylinderGeometry(0.65, 0.15, 0.3, 14);
-    const dish = new THREE.Mesh(dishGeo, darkDetailMat);
-    dish.position.set(-2.2, 0.65, -1.5);
-    dish.rotation.x = -0.5;
-    falcon.add(dish);
-
-    // 6. Six Dark Circular Exhaust Vents on the Rear Deck
+    // Additive cyan-white rear sublight thruster bloom sprites wrapping the rear arc (+Z)
     [
-        { x: -1.3, z: 1.8 }, { x: 0, z: 1.8 }, { x: 1.3, z: 1.8 },
-        { x: -1.1, z: 2.85 }, { x: 0, z: 2.85 }, { x: 1.1, z: 2.85 }
-    ].forEach(v => {
-        const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.9, 12), darkDetailMat);
-        vent.position.set(v.x, 0.02, v.z);
-        falcon.add(vent);
+        { x: -2.15, z: 4.18, sx: 4.4, sy: 1.55 },
+        { x:  0.00, z: 4.68, sx: 5.2, sy: 1.75 },
+        { x:  2.15, z: 4.18, sx: 4.4, sy: 1.55 }
+    ].forEach(g => {
+        const sp = new THREE.Sprite(assets.engineGlowMat);
+        sp.position.set(g.x, 0.02, g.z);
+        sp.scale.set(g.sx, g.sy, 1);
+        falcon.add(sp);
     });
-
-    // 7. Wide Glowing Blue Hyperdrive Sublight Engine Strip along the rear (+Z)
-    const engineArcGeo = new THREE.CylinderGeometry(4.28, 4.28, 0.52, 24, 1, true, -Math.PI * 0.32, Math.PI * 0.64);
-    const engineArc = new THREE.Mesh(engineArcGeo, engineBlueMat);
-    falcon.add(engineArc);
 
     return falcon;
 }
@@ -4360,21 +4795,23 @@ function animate(now) {
             const fe = state.falconEvent;
             fe.timer += dt;
 
-            if (fe.timer < 0.55) {
-                // Swoop in from above-right into the center-top of the trench right ahead of Luke!
-                const t = fe.timer / 0.55;
-                fe.mesh.position.x = THREE.MathUtils.lerp(7.5, 0, t);
-                fe.mesh.position.y = THREE.MathUtils.lerp(6.5, 2.8, t);
-                fe.mesh.position.z = THREE.MathUtils.lerp(16, -15, t);
-                fe.mesh.rotation.z = THREE.MathUtils.lerp(0.45, 0.08, t);
-                fe.mesh.rotation.x = THREE.MathUtils.lerp(-0.2, 0.0, t);
+            if (fe.timer < 0.60) {
+                // Swoop in from above-right into a dramatic 3/4 showcase view right ahead of Luke!
+                const t = fe.timer / 0.60;
+                const ease = 1 - Math.pow(1 - t, 2);
+                fe.mesh.position.x = THREE.MathUtils.lerp(8.2, 0.0, ease);
+                fe.mesh.position.y = THREE.MathUtils.lerp(6.2, 1.45, ease);
+                fe.mesh.position.z = THREE.MathUtils.lerp(16, -15.5, ease);
+                fe.mesh.rotation.z = THREE.MathUtils.lerp(0.52, -0.34, ease);
+                fe.mesh.rotation.x = THREE.MathUtils.lerp(-0.18, -0.26, ease);
+                fe.mesh.rotation.y = THREE.MathUtils.lerp(-0.25, 0.14, ease);
             } else if (!fe.firedBarrage) {
-                // Fire thick glowing Blue Laser Beams from the Falcon's cannon to EVERY enemy on screen!
+                // Fire thick glowing Blue Laser Beams from the Falcon's dorsal quad-laser turret to EVERY enemy on screen!
                 fe.firedBarrage = true;
                 triggerFlash('#2979ff', 0.45);
                 audio.playExplosion(true);
 
-                const turretOrigin = fe.mesh.position.clone().add(new THREE.Vector3(0, 1.0, -0.5));
+                const turretOrigin = fe.mesh.position.clone().add(new THREE.Vector3(0, 1.05, -0.2));
 
                 // Clear all enemy lasers too
                 enemyLasers.forEach(l => scene.remove(l));
@@ -4414,14 +4851,21 @@ function animate(now) {
                 state.score += totalBonus;
                 scoreDisplay.textContent = String(state.score).padStart(4, '0');
                 r2Message.textContent = `🛸 המילניום פלקון השמיד בלייזר כחול את כל האויבים על המסך! (+${totalBonus} נק')`;
-            } else if (fe.timer < 1.55) {
-                // Hold position while banking slightly as blue lasers finish firing
-                fe.mesh.position.z -= 18 * dt;
-                fe.mesh.rotation.z = Math.sin(fe.timer * 5) * 0.14;
-            } else if (fe.timer < 2.5) {
-                // Zoom off forward and upward into space!
+            } else if (fe.timer < 1.85) {
+                // Heroic S-bank cruise showcasing top weathered saucer, 6 vents, turret, cockpit, radar dish & cyan engine!
+                const u = fe.timer - 0.60;
+                fe.mesh.position.z -= 11.5 * dt;
+                fe.mesh.position.x = Math.sin(u * 2.4) * 1.4;
+                fe.mesh.position.y = 1.45 + Math.sin(u * 2.0) * 0.45;
+                fe.mesh.rotation.z = -0.34 * Math.cos(u * 2.5);
+                fe.mesh.rotation.x = -0.25;
+                fe.mesh.rotation.y = 0.16 * Math.cos(u * 2.5);
+            } else if (fe.timer < 2.85) {
+                // Punch sublight engines forward and upward into space!
                 fe.mesh.position.z -= 185 * dt;
                 fe.mesh.position.y += 28 * dt;
+                fe.mesh.rotation.z = THREE.MathUtils.lerp(fe.mesh.rotation.z, 0, 4 * dt);
+                fe.mesh.rotation.y = THREE.MathUtils.lerp(fe.mesh.rotation.y, 0, 4 * dt);
                 fe.mesh.rotation.x = 0.22;
             } else {
                 scene.remove(fe.mesh);
